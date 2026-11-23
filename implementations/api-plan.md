@@ -4,7 +4,7 @@
 >
 > **Document:** API Implementation Plan
 >
-> **Version:** 1.0.0
+> **Version:** 1.1.0
 >
 > **Status:** Living Document
 >
@@ -218,7 +218,20 @@ one milestone).
 ## M7 — Content path
 
 Publishing: articles, categories, tags, newsletter subscribe; SEO metadata;
-publish events. Public reads cacheable per Rule 7.2.
+publish events. Public reads cacheable per Rule 7.2. Staff authoring uses
+`content:write` (practice_manager, veterinarian, vet_technician) with draft reads
+at `GET /admin/articles` and `GET /admin/articles/:id`. Article writes validate
+the optional published-staff byline (defaulting to the acting user's profile),
+replace explicit relations from `relatedArticleIds`, and expose a public related
+feed that falls back to the latest published category matches. Publish is
+idempotent (`published_at` set once; no second `ArticlePublished`), while
+withdrawing a published article raises `ArticleUnpublished`. Cover images reuse
+the existing `cms_media` presign and degrade `coverUrl` to null on signing
+failure; `media_assets`/alt-text enforcement stay deferred with the CMS body
+editor. Newsletter capture is pending-only and idempotent; confirmation and
+unsubscribe email wait on Notifications/SMTP. Slugs are editable after publish;
+redirects remain an operational gap for the web front end. No migration was
+required.
 
 ---
 

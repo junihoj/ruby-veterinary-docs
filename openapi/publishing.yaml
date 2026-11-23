@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ruby-veterinary Publishing API
   description: Articles, taxonomy, and newsletter subscription.
-  version: 1.0.0
+  version: 1.1.0
 servers:
   - url: https://api.ruby-veterinary.example.com/api/v1
   - url: http://localhost:3000/api/v1
@@ -29,7 +29,7 @@ paths:
           description: Published articles
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CollectionResponse' }
+              schema: { $ref: '#/components/schemas/ArticleSummaryCollectionResponse' }
     post:
       tags: [Publishing]
       summary: Create article draft
@@ -44,26 +44,37 @@ paths:
               type: object
               required: [title, bodyMd]
               properties:
-                title: { type: string }
-                slug: { type: string }
-                excerpt: { type: string }
-                bodyMd: { type: string }
+                title: { type: string, maxLength: 200 }
+                slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+                excerpt: { type: string, maxLength: 500 }
+                bodyMd: { type: string, maxLength: 200000 }
                 coverObjectKey: { type: string }
-                categoryId: { type: string }
+                categoryId: { type: string, example: cat_01H... }
                 tagIds:
                   type: array
-                  items: { type: string }
+                  maxItems: 20
+                  items: { type: string, example: tag_01H... }
+                authorProfileId:
+                  type: string
+                  example: stf_01H...
+                  description: Optional published staff-profile id; defaults to the acting user's profile.
+                relatedArticleIds:
+                  type: array
+                  maxItems: 10
+                  items: { type: string, example: art_01H... }
                 seo:
                   type: object
                   properties:
-                    metaTitle: { type: string }
-                    metaDescription: { type: string }
+                    metaTitle: { type: string, maxLength: 200 }
+                    metaDescription: { type: string, maxLength: 500 }
+                    canonicalPath: { type: string, maxLength: 500 }
+                    noIndex: { type: boolean, default: false }
       responses:
         '201':
           description: Draft created
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -86,7 +97,7 @@ paths:
           description: Article
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
         '404':
           $ref: '#/components/responses/NotFound'
   /articles/{id}:
@@ -108,25 +119,48 @@ paths:
             schema:
               type: object
               properties:
-                title: { type: string }
-                slug: { type: string }
-                excerpt: { type: string }
-                bodyMd: { type: string }
-                coverObjectKey: { type: string }
-                categoryId: { type: string }
+                title: { type: string, maxLength: 200 }
+                slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
+                excerpt:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                  description: Null clears the excerpt.
+                bodyMd: { type: string, maxLength: 200000 }
+                coverObjectKey:
+                  type: string
+                  maxLength: 500
+                  nullable: true
+                  description: Null clears the cover object.
+                categoryId:
+                  type: string
+                  nullable: true
+                  description: An id connects a category; null clears it.
+                tagIds:
+                  type: array
+                  maxItems: 20
+                  description: Replaces the full tag set when present.
+                  items: { type: string }
+                authorProfileId: { type: string, example: stf_01H... }
+                relatedArticleIds:
+                  type: array
+                  maxItems: 10
+                  description: Replaces explicit relations; explicit relations win over category fallback.
+                  items: { type: string }
                 status: { type: string, enum: [draft, published, archived] }
                 seo:
                   type: object
                   properties:
-                    metaTitle: { type: string }
-                    metaDescription: { type: string }
-                    canonicalPath: { type: string }
+                    metaTitle: { type: string, maxLength: 200 }
+                    metaDescription: { type: string, maxLength: 500 }
+                    canonicalPath: { type: string, maxLength: 500 }
+                    noIndex: { type: boolean }
       responses:
         '200':
           description: Updated
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -149,10 +183,69 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Published
+          description: Published (idempotent; repeated calls do not move publishedAt)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/articles:
+    get:
+      tags: [Publishing]
+      summary: Staff list across every article status
+      operationId: listAdminArticles
+      security:
+        - bearerAuth: []
+      parameters:
+        - { $ref: '#/components/parameters/LimitParam' }
+        - { $ref: '#/components/parameters/CursorParam' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, published, archived] }
+        - name: q
+          in: query
+          description: Case-insensitive title/slug search
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: tag
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Article page, most recently updated first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticleSummaryCollectionResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/articles/{id}:
+    get:
+      tags: [Publishing]
+      summary: Staff article detail including drafts and archives
+      operationId: getAdminArticle
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, example: art_01H... }
+      responses:
+        '200':
+          description: Article
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -170,7 +263,7 @@ paths:
           description: Categories
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CollectionResponse' }
+              schema: { $ref: '#/components/schemas/CategoryCollectionResponse' }
     post:
       tags: [Publishing]
       summary: Create category (staff)
@@ -193,7 +286,11 @@ paths:
           description: Created
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /categories/{id}:
@@ -217,14 +314,21 @@ paths:
               properties:
                 name: { type: string }
                 slug: { type: string }
-                description: { type: string }
+                description:
+                  type: string
+                  nullable: true
+                  description: Null clears the description.
                 sortOrder: { type: integer }
       responses:
         '200':
           description: Updated
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -240,7 +344,7 @@ paths:
           description: Tags
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CollectionResponse' }
+              schema: { $ref: '#/components/schemas/TagCollectionResponse' }
     post:
       tags: [Publishing]
       summary: Create tag (staff)
@@ -262,7 +366,11 @@ paths:
           description: Created
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/TagResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /tags/{id}:
@@ -291,9 +399,15 @@ paths:
           description: Updated
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/TagResponse' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /newsletter/subscribe:
     post:
       tags: [Publishing]
@@ -312,10 +426,10 @@ paths:
                 source: { type: string }
       responses:
         '201':
-          description: Subscription recorded (pending or existing active)
+          description: Subscription recorded (pending, existing, or reactivated)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ApiResponse' }
+              schema: { $ref: '#/components/schemas/NewsletterResponse' }
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
@@ -347,6 +461,149 @@ components:
         limit: { type: integer }
         cursor: { type: string, nullable: true }
         hasMore: { type: boolean }
+    ArticleCategory:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, example: cat_01H... }
+        name: { type: string }
+        slug: { type: string }
+    ArticleTag:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, example: tag_01H... }
+        name: { type: string }
+        slug: { type: string }
+    ArticleAuthor:
+      type: object
+      nullable: true
+      required: [id, displayName, title]
+      properties:
+        id: { type: string, example: stf_01H... }
+        displayName: { type: string }
+        title: { type: string }
+    ArticleSeo:
+      type: object
+      nullable: true
+      properties:
+        metaTitle: { type: string, nullable: true }
+        metaDescription: { type: string, nullable: true }
+        canonicalPath: { type: string, nullable: true }
+        noIndex: { type: boolean }
+    ArticleSummary:
+      type: object
+      required:
+        [id, slug, title, excerpt, coverObjectKey, coverUrl, status, category, tags, author, publishedAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, example: art_01H... }
+        slug: { type: string }
+        title: { type: string }
+        excerpt: { type: string, nullable: true }
+        coverObjectKey: { type: string, nullable: true }
+        coverUrl:
+          type: string
+          nullable: true
+          description: Short-lived signed URL; null when storage signing fails.
+        status: { type: string, enum: [draft, published, archived] }
+        category:
+          allOf:
+            - $ref: '#/components/schemas/ArticleCategory'
+          nullable: true
+        tags:
+          type: array
+          items: { $ref: '#/components/schemas/ArticleTag' }
+        author: { $ref: '#/components/schemas/ArticleAuthor' }
+        publishedAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ArticleDetail:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - type: object
+          required: [bodyMd, seo, related]
+          properties:
+            bodyMd: { type: string }
+            seo: { $ref: '#/components/schemas/ArticleSeo' }
+            related:
+              type: array
+              description: Public detail uses explicit published relations, then same-category fallback; staff responses show explicit published relations only.
+              items: { $ref: '#/components/schemas/ArticleSummary' }
+    Category:
+      type: object
+      required: [id, name, slug, description, sortOrder]
+      properties:
+        id: { type: string, example: cat_01H... }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string, nullable: true }
+        sortOrder: { type: integer }
+    Tag:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, example: tag_01H... }
+        name: { type: string }
+        slug: { type: string }
+    NewsletterSubscription:
+      type: object
+      required: [email, status]
+      properties:
+        email: { type: string, format: email }
+        status: { type: string, enum: [pending, active, unsubscribed] }
+    ArticleDetailResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/ArticleDetail' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    ArticleSummaryCollectionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ArticleSummary' }
+        meta:
+          allOf:
+            - $ref: '#/components/schemas/Meta'
+            - type: object
+              properties:
+                pagination: { $ref: '#/components/schemas/PaginationMeta' }
+    CategoryResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Category' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    CategoryCollectionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Category' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    TagResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Tag' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    TagCollectionResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Tag' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    NewsletterResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/NewsletterSubscription' }
+        meta: { $ref: '#/components/schemas/Meta' }
     ApiResponse:
       type: object
       required: [data, meta]

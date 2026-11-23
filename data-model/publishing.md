@@ -4,7 +4,7 @@
 >
 > **Document:** Publishing Data Model
 >
-> **Version:** 1.0.0
+> **Version:** 1.1.0
 >
 > **Status:** Living Document
 >
@@ -76,8 +76,8 @@ It does **not** own staff profile records (Clinic Content) or email delivery mec
 **Invariants**
 
 - Only `published` articles appear in public reads
-- `published_at` is never null for published rows and never moves on edits (cache and sitemap stability)
-- Author points at an existing published staff profile; broken bylines are a review failure
+- `published_at` is set on the first publish and never moves on edits or re-publishes (cache and sitemap stability)
+- Author points at an existing published staff profile when present; the byline is optional and a missing/unpublished profile projects as `null`
 
 ## categories
 
@@ -182,6 +182,46 @@ It does **not** own staff profile records (Clinic Content) or email delivery mec
 
 - Subscribe endpoint is rate-limited; duplicates return success without new rows (idempotent UX)
 - Unsubscribe is one-click and immediate; suppressions are honoured by the delivery adapter
+
+---
+
+# M7 Implementation Notes
+
+The API surface is implemented by the Publishing module and keeps these
+projection rules:
+
+- Public list order is `published_at desc, id desc`; the staff list order is
+  `updated_at desc, id desc`. Both use opaque `art_…` cursors and 1..100 limits.
+- `author_profile_id` is optional. On create, an explicit id must reference a
+  published staff profile; otherwise the acting user's published profile is
+  used, and when neither exists the byline is `null`. Author lookups go through
+  `ClinicContentFacadePort`; no cross-schema FK exists.
+- `article_relations` is the explicit related feed. A write with
+  `relatedArticleIds` replaces the full set (max 10, no duplicates, no
+  self-links). Public detail surfaces only published relations; when none
+  remain, it falls back to the latest three published articles in the same
+  category. Staff detail shows the explicit set without category fallback.
+- Publishing is idempotent: the first publish stamps `published_at`, repeated
+  publishes raise no second `ArticlePublished`, and a published row moved back
+  to `draft`/`archived` raises `ArticleUnpublished`. `PATCH` carries the same
+  transition path.
+- Slugs are generated from the title when omitted and validated as lowercase
+  kebab-case when supplied. They remain editable after publish. Automatic
+  redirects are not implemented; the web front end must own the historical-slug
+  redirect map when it ships.
+- Cover images reuse the existing `cms_media` presign flow (`POST /uploads/sign`)
+  and are projected as `coverObjectKey` plus a short-lived `coverUrl`. A storage
+  signing failure degrades `coverUrl` to `null`; it never fails the read.
+  `media_assets` registration and body-image alt-text enforcement are deferred
+  with the CMS body editor.
+- Newsletter capture is subscribe-only: rows land `pending` with `consented_at`
+  set, duplicates return `201` without a new row, and an `unsubscribed` address
+  returns to `pending`. Confirmation and unsubscribe email are deferred until
+  Notifications/SMTP lands.
+- No schema migration was required; all publishing tables already existed. The
+  integration events (`ArticlePublished`, `ArticleUnpublished`,
+  `NewsletterSubscribed`) are the audit trail for M7; no generic
+  `operations.audit_log` rows are written.
 
 ---
 

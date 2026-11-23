@@ -4,7 +4,7 @@
 >
 > **Document:** API Specification
 >
-> **Version:** 1.0.0
+> **Version:** 1.1.0
 >
 > **Status:** Living Specification
 >
@@ -121,7 +121,7 @@ Auth failure semantics (stable `code` surface):
 - `409 EMAIL_TAKEN` — register with an email that already has an account.
 - Refresh-token reuse (a revoked/rotated token presented again) is treated as compromise: **all of that user's sessions are revoked** and the request fails `401 INVALID_CREDENTIALS`.
 
-Cache policy: public reads (clinic content, later catalog/articles) answer `Cache-Control: public, max-age=60`; all auth responses answer `Cache-Control: no-store`.
+Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-Control: public, max-age=60`; all auth responses and staff reads/writes answer `Cache-Control: no-store`.
 
 ## Clinic Content API
 
@@ -174,13 +174,24 @@ The one-current-primary-vet-per-pet partial unique index is the pharmacy guardra
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `GET` | `/api/v1/articles` | Public | List with category/tag filters and pagination |
+| `GET` | `/api/v1/articles` | Public | List with category/tag filters and pagination (`published_at desc`) |
 | `GET` | `/api/v1/articles/:slug` | Public | Article with author, related feed, SEO metadata |
 | `POST` | `/api/v1/articles` | Staff (`content:write`) | Create draft |
-| `PATCH` | `/api/v1/articles/:id` | Staff (`content:write`) | Edit; carries meta title, description, slug |
-| `POST` | `/api/v1/articles/:id/publish` | Staff (`content:write`) | Publish; raises `ArticlePublished` |
-| `GET`/`POST`/`PATCH` | `/api/v1/categories`, `/api/v1/tags` | Staff | Taxonomy management |
+| `PATCH` | `/api/v1/articles/:id` | Staff (`content:write`) | Edit; carries meta title, description, slug, status |
+| `POST` | `/api/v1/articles/:id/publish` | Staff (`content:write`) | Publish; raises `ArticlePublished` exactly once |
+| `GET` | `/api/v1/admin/articles` | Staff (`content:write`) | Draft read: every status, `q` over title/slug, `updated_at desc` |
+| `GET` | `/api/v1/admin/articles/:id` | Staff (`content:write`) | Staff detail including drafts and archives |
+| `GET` | `/api/v1/categories`, `/api/v1/tags` | Public | Taxonomy lists |
+| `POST`/`PATCH` | `/api/v1/categories`, `/api/v1/tags` | Staff (`content:write`) | Taxonomy maintenance |
 | `POST` | `/api/v1/newsletter/subscribe` | Public | Email capture (rate limited) |
+
+`content:write` is granted to `practice_manager`, `veterinarian`, and `vet_technician`. Public article, detail, category, and tag reads send `Cache-Control: public, max-age=60`; staff article reads and all writes send `no-store`.
+
+Articles are authored by a staff profile: an optional `authorProfileId` must reference a published profile; when omitted the acting user's published profile is used, otherwise the byline is `null`. `relatedArticleIds` replaces the explicit relation set; public detail filters those relations to published articles and, when none remain, falls back to the latest three published articles in the same category.
+
+Publishing is idempotent: `published_at` is set on the first publish and never moves, and a repeated publish raises no second event. `PATCH` with `status: published` uses the same publish path; moving a published article to `draft` or `archived` raises `ArticleUnpublished`. Slugs remain editable after publish; automatic redirects are not implemented and are tracked as an operational gap until the web front end owns redirects.
+
+Newsletter capture is subscribe-only in M7: new and reactivated addresses are stored `pending` with `consented_at` set, duplicate submissions return `201` without a new row, and unsubscribed addresses return to `pending`. Confirmation and unsubscribe email are deferred until Notifications ships SMTP delivery.
 
 ## Catalog & Commerce API
 
