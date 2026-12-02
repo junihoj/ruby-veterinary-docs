@@ -1,140 +1,2436 @@
-openapi: 3.1.0
-info:
-  title: ruby-veterinary Webhooks
-  description: |
-    Inbound third-party webhooks: payment gateway callbacks.
-    Auth is provider signature verification, not bearer tokens.
-    Processing contract: verify signature → immediate 200 → dedupe by
-    provider event id → async work. Rejections alert Operations.
-    
-    **Telegram webhook** is in `messaging.yaml` (a message-handling page path, not a passive callback).
-    **WhatsApp webhook** is deferred — the paths below are preserved as a future contract stub.
-  version: 1.0.0
-servers:
-  - url: https://api.ruby-veterinary.example.com/api/v1
-  - url: http://localhost:3000/api/v1
-tags:
-  - name: Webhooks
+openapi: 3.0.3
 paths:
-  /webhooks/whatsapp/verify:
-    get:
-      tags: [Webhooks]
-      summary: Meta webhook verification handshake
-      operationId: verifyWhatsAppWebhook
-      security: []
-      parameters:
-        - name: hub.mode
-          in: query
-          schema: { type: string, example: subscribe }
-        - name: hub.verify_token
-          in: query
-          schema: { type: string }
-        - name: hub.challenge
-          in: query
-          schema: { type: string }
-      responses:
-        '200':
-          description: Echo hub.challenge when token matches
-          content:
-            text/plain:
-              schema:
-                type: string
-        '403':
-          description: Invalid verify token
-  /webhooks/whatsapp:
-    post:
-      tags: [Webhooks]
-      summary: Inbound messages and status callbacks
-      operationId: receiveWhatsAppWebhook
-      security:
-        - webhookSignature: []
-      description: |
-        Verify provider signature before parsing. Acknowledge within provider
-        timeout (immediate 200), process asynchronously. Deduplicate by
-        provider message id. Keyword rules fire within the 2s bot latency
-        budget; panic keywords raise EmergencyDetected with highest priority.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                entry:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      changes:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            value:
-                              type: object
-                              properties:
-                                messages:
-                                  type: array
-                                  items:
-                                    type: object
-                                    properties:
-                                      id: { type: string }
-                                      from: { type: string }
-                                      type: { type: string }
-                                      text:
-                                        type: object
-                                        properties:
-                                          body: { type: string }
-                                statuses:
-                                  type: array
-                                  items:
-                                    type: object
-                                    properties:
-                                      id: { type: string }
-                                      status: { type: string }
-      responses:
-        '200':
-          description: Accepted for async processing
-        '401':
-          description: Signature verification failed (alert raised)
   /webhooks/payments:
     post:
-      tags: [Webhooks]
-      summary: Payment capture confirmations, failures, refunds
       operationId: receivePaymentWebhook
-      security:
-        - webhookSignature: []
-      description: |
-        Idempotent by provider event id. Maps to PaymentCaptured /
-        PaymentFailed / refund events. Never contains card numbers.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                id:
-                  type: string
-                  description: Provider event id (dedupe key)
-                type:
-                  type: string
-                  enum: [payment_intent.succeeded, payment_intent.payment_failed, charge.refunded]
-                data:
-                  type: object
-                  properties:
-                    payment_ref: { type: string }
-                    order_ref: { type: string }
-                    amount: { type: number }
-                    currency: { type: string }
+      parameters:
+        - name: x-provider-signature
+          required: true
+          in: header
+          schema:
+            type: string
       responses:
-        '200':
-          description: Accepted
-        '401':
-          description: Signature verification failed (alert raised)
+        "200":
+          description: Accepted — duplicates acknowledge without re-running side effects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PaymentWebhookAckResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: INVALID_SIGNATURE — verification failed; alert raised.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Payment gateway webhook (capture / failure / refund)
+      tags:
+        - Webhooks
+      security: []
+      x-required-permissions: []
+info:
+  title: ruby-veterinary Webhooks API
+  description: "Modular monolith API for the ruby-veterinary clinic platform. Every 2xx response is
+    wrapped in `{ data, meta }`; every error uses `{ error: { code, message, details?, requestId }
+    }`."
+  version: 1.0.0
+  contact: {}
+tags:
+  - name: Webhooks
+    description: Inbound provider callbacks
+servers:
+  - url: https://api.ruby-veterinary.example.com/api/v1
+    description: Production
+  - url: http://localhost:3000/api/v1
+    description: Local development
 components:
   securitySchemes:
-    webhookSignature:
+    bearerAuth:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Staff/client access token issued by /auth/login.
+    chatSessionCookie:
+      type: apiKey
+      in: cookie
+      name: rv_chat_session
+      description: Web chat session cookie.
+    chatSession:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Mobile chat session access token.
+    paymentSignature:
       type: apiKey
       in: header
-      name: X-Provider-Signature
+      name: x-provider-signature
+      description: HMAC-SHA256 signature over the raw webhook body.
+    telegramSecret:
+      type: apiKey
+      in: header
+      name: x-telegram-bot-api-secret-token
+      description: Telegram webhook secret configured with setWebhook.
+    metricsToken:
+      type: apiKey
+      in: header
+      name: x-metrics-token
+      description: Configured METRICS_TOKEN; loopback otherwise.
+  schemas:
+    RegisterRequestDto:
+      type: object
+      properties: {}
+    LoginRequestDto:
+      type: object
+      properties: {}
+    RefreshRequestDto:
+      type: object
+      properties: {}
+    CreateArticleDto:
+      type: object
+      properties: {}
+    UpdateArticleDto:
+      type: object
+      properties: {}
+    CreateCategoryDto:
+      type: object
+      properties: {}
+    UpdateCategoryDto:
+      type: object
+      properties: {}
+    CreateTagDto:
+      type: object
+      properties: {}
+    UpdateTagDto:
+      type: object
+      properties: {}
+    SubscribeNewsletterDto:
+      type: object
+      properties: {}
+    AppointmentRequestCreateDto:
+      type: object
+      properties: {}
+    IntakeSubmissionCreateDto:
+      type: object
+      properties: {}
+    SignUploadDto:
+      type: object
+      properties: {}
+    TriageAppointmentRequestDto:
+      type: object
+      properties: {}
+    UpdateIntakeSubmissionDto:
+      type: object
+      properties: {}
+    AcceptIntakeSubmissionDto:
+      type: object
+      properties: {}
+    UpdateHistoryUploadDto:
+      type: object
+      properties: {}
+    ClientCreateDto:
+      type: object
+      properties: {}
+    ClientUpdateDto:
+      type: object
+      properties: {}
+    PetCreateDto:
+      type: object
+      properties: {}
+    PetUpdateDto:
+      type: object
+      properties: {}
+    MedicalHistoryCreateDto:
+      type: object
+      properties: {}
+    SetPrimaryVeterinarianDto:
+      type: object
+      properties: {}
+    AddCartItemDto:
+      type: object
+      properties: {}
+    UpdateCartItemDto:
+      type: object
+      properties: {}
+    QuoteRequestDto:
+      type: object
+      properties: {}
+    CheckoutRequestDto:
+      type: object
+      properties: {}
+    CreateSubscriptionDto:
+      type: object
+      properties: {}
+    UpdateSubscriptionDto:
+      type: object
+      properties: {}
+    AdminCreateProductDto:
+      type: object
+      properties: {}
+    AdminUpdateProductDto:
+      type: object
+      properties: {}
+    AdminCreateDownloadFileDto:
+      type: object
+      properties: {}
+    ApprovePrescriptionDto:
+      type: object
+      properties: {}
+    PrescriptionReasonDto:
+      type: object
+      properties: {}
+    UpdateDocumentBodyDto:
+      type: object
+      properties: {}
+    HealthLiveResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+      required:
+        - status
+    HealthReadyResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - error
+            - shutting_down
+        info:
+          type: object
+        error:
+          type: object
+        details:
+          type: object
+      required:
+        - status
+    AuthUserResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: object
+          nullable: true
+        kind:
+          type: string
+          enum:
+            - client
+            - staff
+        roles:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - email
+        - displayName
+        - kind
+        - roles
+    TokenPairResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: number
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresIn
+    AuthTokensResponse:
+      type: object
+      properties:
+        tokens:
+          $ref: "#/components/schemas/TokenPairResponse"
+        user:
+          $ref: "#/components/schemas/AuthUserResponse"
+      required:
+        - tokens
+        - user
+    ClinicStandardHoursResponse:
+      type: object
+      properties:
+        weekday:
+          type: number
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+      required:
+        - weekday
+        - opensAt
+        - closesAt
+        - closed
+    ClinicHolidayHoursResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+      required:
+        - date
+        - opensAt
+        - closesAt
+        - closed
+    ClinicHoursResponse:
+      type: object
+      properties:
+        timezone:
+          type: string
+        openNow:
+          type: boolean
+        standard:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicStandardHoursResponse"
+        holidays:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicHolidayHoursResponse"
+      required:
+        - timezone
+        - openNow
+        - standard
+        - holidays
+    ClinicAddressResponse:
+      type: object
+      properties:
+        line1:
+          type: string
+        line2:
+          type: object
+          nullable: true
+        city:
+          type: string
+        region:
+          type: object
+          nullable: true
+        postalCode:
+          type: object
+          nullable: true
+        country:
+          type: string
+      required:
+        - line1
+        - line2
+        - city
+        - region
+        - postalCode
+        - country
+    ClinicContactResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          $ref: "#/components/schemas/ClinicAddressResponse"
+        mainPhone:
+          type: string
+        emergencyPhone:
+          type: string
+        whatsappDisplay:
+          type: object
+          nullable: true
+      required:
+        - name
+        - address
+        - mainPhone
+        - emergencyPhone
+        - whatsappDisplay
+    ServiceSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        baselinePrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        category:
+          type: string
+        featured:
+          type: boolean
+      required:
+        - id
+        - name
+        - slug
+        - summary
+        - baselinePrice
+        - currency
+        - category
+        - featured
+    ServiceDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        baselinePrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        category:
+          type: string
+        featured:
+          type: boolean
+        descriptionMd:
+          type: object
+          nullable: true
+        requiresAppointment:
+          type: boolean
+      required:
+        - id
+        - name
+        - slug
+        - summary
+        - baselinePrice
+        - currency
+        - category
+        - featured
+        - descriptionMd
+        - requiresAppointment
+    StaffProfileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: string
+        credentials:
+          type: array
+          items:
+            type: string
+        accreditations:
+          type: array
+          items:
+            type: string
+        bioMd:
+          type: object
+          nullable: true
+        photoUrl:
+          type: object
+          nullable: true
+        specialisms:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - displayName
+        - title
+        - credentials
+        - accreditations
+        - bioMd
+        - photoUrl
+        - specialisms
+    ClinicDocumentSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: object
+          nullable: true
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+      required:
+        - id
+        - title
+        - slug
+        - description
+        - mimeType
+        - byteSize
+    ClinicDocumentDownloadResponse:
+      type: object
+      properties:
+        downloadUrl:
+          type: string
+        expiresAt:
+          type: string
+      required:
+        - downloadUrl
+        - expiresAt
+    ProductCategoryRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    ProductSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        productType:
+          type: string
+        isVirtual:
+          type: boolean
+        isDownloadable:
+          type: boolean
+        requiresPrescription:
+          type: boolean
+        featured:
+          type: boolean
+        purchasable:
+          type: boolean
+        fromPrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        externalUrl:
+          type: object
+          nullable: true
+        buttonText:
+          type: object
+          nullable: true
+        category:
+          $ref: "#/components/schemas/ProductCategoryRefResponse"
+      required:
+        - id
+        - categoryId
+        - name
+        - slug
+        - summary
+        - productType
+        - isVirtual
+        - isDownloadable
+        - requiresPrescription
+        - featured
+        - purchasable
+        - fromPrice
+        - currency
+        - externalUrl
+        - buttonText
+        - category
+    ProductFacetsResponse:
+      type: object
+      properties:
+        petTypes:
+          type: array
+          items:
+            type: string
+        lifeStages:
+          type: array
+          items:
+            type: string
+        conditions:
+          type: array
+          items:
+            type: string
+      required:
+        - petTypes
+        - lifeStages
+        - conditions
+    ProductVariantResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        sku:
+          type: string
+        price:
+          type: string
+        compareAtPrice:
+          type: object
+          nullable: true
+        currency:
+          type: string
+        availableQuantity:
+          type: number
+        stockReserved:
+          type: number
+        isDefault:
+          type: boolean
+        active:
+          type: boolean
+        weightGrams:
+          type: object
+          nullable: true
+      required:
+        - id
+        - name
+        - sku
+        - price
+        - compareAtPrice
+        - currency
+        - availableQuantity
+        - stockReserved
+        - isDefault
+        - active
+        - weightGrams
+    ProductMemberResponse:
+      type: object
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        fromPrice:
+          type: object
+          nullable: true
+        sortOrder:
+          type: number
+      required:
+        - productId
+        - name
+        - slug
+        - summary
+        - fromPrice
+        - sortOrder
+    ProductSlotOptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        variantId:
+          type: object
+          nullable: true
+        quantity:
+          type: number
+        priceOverride:
+          type: object
+          nullable: true
+      required:
+        - id
+        - productId
+        - name
+        - slug
+        - variantId
+        - quantity
+        - priceOverride
+    ProductSlotResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: object
+          nullable: true
+        position:
+          type: number
+        minSelect:
+          type: number
+        maxSelect:
+          type: number
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSlotOptionResponse"
+      required:
+        - id
+        - name
+        - description
+        - position
+        - minSelect
+        - maxSelect
+        - options
+    ProductDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        productType:
+          type: string
+        isVirtual:
+          type: boolean
+        isDownloadable:
+          type: boolean
+        requiresPrescription:
+          type: boolean
+        featured:
+          type: boolean
+        purchasable:
+          type: boolean
+        fromPrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        externalUrl:
+          type: object
+          nullable: true
+        buttonText:
+          type: object
+          nullable: true
+        category:
+          $ref: "#/components/schemas/ProductCategoryRefResponse"
+        descriptionMd:
+          type: object
+          nullable: true
+        requiresPetClaim:
+          type: boolean
+        pricingMode:
+          type: object
+          nullable: true
+        published:
+          type: boolean
+        facets:
+          $ref: "#/components/schemas/ProductFacetsResponse"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductVariantResponse"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductMemberResponse"
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSlotResponse"
+      required:
+        - id
+        - categoryId
+        - name
+        - slug
+        - summary
+        - productType
+        - isVirtual
+        - isDownloadable
+        - requiresPrescription
+        - featured
+        - purchasable
+        - fromPrice
+        - currency
+        - externalUrl
+        - buttonText
+        - category
+        - descriptionMd
+        - requiresPetClaim
+        - pricingMode
+        - published
+        - facets
+        - variants
+        - members
+        - slots
+    CartItemComponentResponse:
+      type: object
+      properties:
+        slotId:
+          type: string
+        productId:
+          type: string
+        variantId:
+          type: string
+        quantity:
+          type: number
+      required:
+        - slotId
+        - productId
+        - variantId
+        - quantity
+    CartItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        variantId:
+          type: object
+          nullable: true
+        name:
+          type: string
+        slug:
+          type: string
+        variantName:
+          type: object
+          nullable: true
+        productType:
+          type: string
+        requiresPrescription:
+          type: boolean
+        quantity:
+          type: number
+        unitPrice:
+          type: string
+        lineTotal:
+          type: string
+        currency:
+          type: string
+        petId:
+          type: object
+          nullable: true
+        addedAt:
+          type: string
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemComponentResponse"
+      required:
+        - id
+        - productId
+        - variantId
+        - name
+        - slug
+        - variantName
+        - productType
+        - requiresPrescription
+        - quantity
+        - unitPrice
+        - lineTotal
+        - currency
+        - petId
+        - addedAt
+        - components
+    CartResponse:
+      type: object
+      properties:
+        id:
+          type: object
+          nullable: true
+        status:
+          type: string
+        itemCount:
+          type: number
+        subtotal:
+          type: string
+        currency:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemResponse"
+      required:
+        - id
+        - status
+        - itemCount
+        - subtotal
+        - currency
+        - items
+    QuoteLineResponse:
+      type: object
+      properties:
+        variantId:
+          type: object
+          nullable: true
+        quantity:
+          type: number
+        unitPrice:
+          type: string
+        lineTotal:
+          type: string
+      required:
+        - variantId
+        - quantity
+        - unitPrice
+        - lineTotal
+    QuoteResponse:
+      type: object
+      properties:
+        fulfilmentMethod:
+          type: string
+        currency:
+          type: string
+        subtotal:
+          type: string
+        taxTotal:
+          type: string
+        shippingTotal:
+          type: string
+        grandTotal:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteLineResponse"
+      required:
+        - fulfilmentMethod
+        - currency
+        - subtotal
+        - taxTotal
+        - shippingTotal
+        - grandTotal
+        - lines
+    ShippingAddressResponse:
+      type: object
+      properties:
+        line1:
+          type: string
+        line2:
+          type: object
+          nullable: true
+        city:
+          type: string
+        region:
+          type: object
+          nullable: true
+        postalCode:
+          type: object
+          nullable: true
+        country:
+          type: string
+      required:
+        - line1
+        - city
+        - country
+    OrderItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        variantId:
+          type: object
+          nullable: true
+        name:
+          type: string
+        quantity:
+          type: number
+        unitPrice:
+          type: string
+        lineTotal:
+          type: string
+        petId:
+          type: object
+          nullable: true
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemComponentResponse"
+      required:
+        - id
+        - productId
+        - variantId
+        - name
+        - quantity
+        - unitPrice
+        - lineTotal
+        - petId
+        - components
+    FulfilmentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        method:
+          type: string
+        status:
+          type: string
+        carrier:
+          type: object
+          nullable: true
+        trackingNumber:
+          type: object
+          nullable: true
+        pickupCode:
+          type: object
+          nullable: true
+        estimatedReadyAt:
+          type: object
+          nullable: true
+        completedAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - method
+        - status
+        - carrier
+        - trackingNumber
+        - pickupCode
+        - estimatedReadyAt
+        - completedAt
+    PaymentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        gateway:
+          type: string
+        status:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        gatewayPaymentRef:
+          type: object
+          nullable: true
+        failureCode:
+          type: object
+          nullable: true
+        capturedAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - gateway
+        - status
+        - amount
+        - currency
+        - gatewayPaymentRef
+        - failureCode
+        - capturedAt
+    OrderDownloadGrantResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        downloadsUsed:
+          type: number
+        maxDownloads:
+          type: object
+          nullable: true
+        expiresAt:
+          type: object
+          nullable: true
+        revoked:
+          type: boolean
+      required:
+        - id
+        - productId
+        - downloadsUsed
+        - maxDownloads
+        - expiresAt
+        - revoked
+    OrderResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        currency:
+          type: string
+        subtotal:
+          type: string
+        taxTotal:
+          type: string
+        shippingTotal:
+          type: string
+        grandTotal:
+          type: string
+        fulfilmentMethod:
+          type: string
+        shippingAddress:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ShippingAddressResponse"
+        prescriptionStatus:
+          type: object
+          nullable: true
+        placedAt:
+          type: string
+        updatedAt:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        fulfilment:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/FulfilmentResponse"
+        payment:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/PaymentResponse"
+        downloads:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderDownloadGrantResponse"
+      required:
+        - id
+        - status
+        - currency
+        - subtotal
+        - taxTotal
+        - shippingTotal
+        - grandTotal
+        - fulfilmentMethod
+        - prescriptionStatus
+        - placedAt
+        - updatedAt
+        - items
+        - downloads
+    DownloadFileGrantResponse:
+      type: object
+      properties:
+        grantId:
+          type: string
+        fileName:
+          type: string
+        fileSizeBytes:
+          type: number
+        mimeType:
+          type: string
+        downloadsUsed:
+          type: number
+        maxDownloads:
+          type: object
+          nullable: true
+        remainingDownloads:
+          type: object
+          nullable: true
+        expiresAt:
+          type: object
+          nullable: true
+        revoked:
+          type: boolean
+      required:
+        - grantId
+        - fileName
+        - fileSizeBytes
+        - mimeType
+        - downloadsUsed
+        - maxDownloads
+        - remainingDownloads
+        - expiresAt
+        - revoked
+    DownloadUrlResponse:
+      type: object
+      properties:
+        grantId:
+          type: string
+        fileName:
+          type: string
+        url:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - grantId
+        - fileName
+        - url
+        - expiresIn
+    SubscriptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        productName:
+          type: string
+        variantId:
+          type: string
+        variantName:
+          type: string
+        petId:
+          type: object
+          nullable: true
+        frequency:
+          type: string
+        status:
+          type: string
+        nextOrderAt:
+          type: string
+        cancelReason:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - productId
+        - productName
+        - variantId
+        - variantName
+        - petId
+        - frequency
+        - status
+        - nextOrderAt
+        - cancelReason
+        - createdAt
+        - updatedAt
+    DownloadFileUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        fileName:
+          type: string
+        objectKey:
+          type: string
+        fileSizeBytes:
+          type: number
+        mimeType:
+          type: string
+        uploadUrl:
+          type: string
+        uploadExpiresIn:
+          type: number
+      required:
+        - id
+        - productId
+        - fileName
+        - objectKey
+        - fileSizeBytes
+        - mimeType
+        - uploadUrl
+        - uploadExpiresIn
+    PaymentWebhookAckResponse:
+      type: object
+      properties:
+        received:
+          type: boolean
+        duplicate:
+          type: boolean
+        ignored:
+          type: boolean
+      required:
+        - received
+        - duplicate
+    CreateAppointmentRequestResultResponse:
+      type: object
+      properties:
+        appointmentRequestId:
+          type: string
+        status:
+          type: string
+      required:
+        - appointmentRequestId
+        - status
+    CreateIntakeSubmissionResultResponse:
+      type: object
+      properties:
+        intakeSubmissionId:
+          type: string
+        status:
+          type: string
+      required:
+        - intakeSubmissionId
+        - status
+    SignUploadResultResponse:
+      type: object
+      properties:
+        uploadId:
+          type: object
+          nullable: true
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        method:
+          type: string
+          enum:
+            - PUT
+        headers:
+          type: object
+        expiresAt:
+          type: string
+      required:
+        - uploadId
+        - objectKey
+        - uploadUrl
+        - method
+        - headers
+        - expiresAt
+    IntakeStatusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - status
+    AppointmentRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+        petName:
+          type: string
+        petSpecies:
+          type: string
+        reason:
+          type: string
+        preferredWindowStart:
+          type: string
+        preferredWindowEnd:
+          type: string
+        urgency:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - contactName
+        - contactPhone
+        - contactEmail
+        - petName
+        - reason
+        - urgency
+        - status
+        - createdAt
+        - updatedAt
+    IntakeSubmissionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        existingClient:
+          type: boolean
+        preferredVetUserId:
+          type: string
+        notes:
+          type: string
+        status:
+          type: string
+        uploadIds:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - contactName
+        - contactPhone
+        - contactEmail
+        - existingClient
+        - status
+        - uploadIds
+        - createdAt
+        - updatedAt
+    CarePetSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        species:
+          type: string
+        breed:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - species
+        - status
+    AcceptIntakeResultResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - accepted
+        clientId:
+          type: string
+        pets:
+          type: array
+          items:
+            $ref: "#/components/schemas/CarePetSummaryResponse"
+      required:
+        - status
+        - clientId
+        - pets
+    HistoryUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        appointmentRequestId:
+          type: object
+          nullable: true
+        intakeSubmissionId:
+          type: object
+          nullable: true
+        fileName:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        uploadedByUserId:
+          type: object
+          nullable: true
+        status:
+          type: string
+        rejectionReason:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - appointmentRequestId
+        - intakeSubmissionId
+        - mimeType
+        - byteSize
+        - uploadedByUserId
+        - status
+        - rejectionReason
+        - createdAt
+    UploadUrlResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        expiresIn:
+          type: number
+        fileName:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+      required:
+        - url
+        - expiresIn
+        - mimeType
+        - byteSize
+    OwnerPetSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        species:
+          type: string
+        breed:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - species
+        - status
+    ClientResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        displayName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        preferredContact:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - displayName
+        - phone
+        - preferredContact
+        - source
+        - status
+        - createdAt
+        - updatedAt
+    PetResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        clientId:
+          type: string
+        name:
+          type: string
+        species:
+          type: string
+        breed:
+          type: string
+        sex:
+          type: string
+        neutered:
+          type: boolean
+        dateOfBirth:
+          type: string
+        weightKg:
+          type: number
+        microchipId:
+          type: string
+        notes:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - clientId
+        - name
+        - species
+        - status
+        - createdAt
+        - updatedAt
+    ClientDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        displayName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        preferredContact:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        pets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PetResponse"
+      required:
+        - id
+        - userId
+        - displayName
+        - phone
+        - preferredContact
+        - source
+        - status
+        - createdAt
+        - updatedAt
+        - pets
+    MedicalHistoryRecordResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        petId:
+          type: string
+        title:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        source:
+          type: string
+        uploadedByUserId:
+          type: object
+          nullable: true
+        visitDate:
+          type: string
+        summary:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - petId
+        - title
+        - mimeType
+        - byteSize
+        - source
+        - uploadedByUserId
+        - createdAt
+    MedicalHistoryRecordUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        petId:
+          type: string
+        title:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        source:
+          type: string
+        uploadedByUserId:
+          type: object
+          nullable: true
+        visitDate:
+          type: string
+        summary:
+          type: string
+        createdAt:
+          type: string
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        uploadExpiresIn:
+          type: number
+      required:
+        - id
+        - petId
+        - title
+        - mimeType
+        - byteSize
+        - source
+        - uploadedByUserId
+        - createdAt
+        - objectKey
+        - uploadUrl
+        - uploadExpiresIn
+    PrimaryVeterinarianLinkResponse:
+      type: object
+      properties:
+        veterinarianUserId:
+          type: string
+        effectiveFrom:
+          type: string
+        effectiveTo:
+          type: object
+          nullable: true
+      required:
+        - veterinarianUserId
+        - effectiveFrom
+        - effectiveTo
+    PrescriptionQueueItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderItemIds:
+          type: array
+          items:
+            type: string
+        userId:
+          type: string
+        petId:
+          type: string
+        veterinarianUserId:
+          type: string
+        status:
+          type: string
+          enum: &a1
+            - pending
+            - approved
+            - rejected
+            - queried
+        ownerNote:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+        decidedAt:
+          type: object
+          nullable: true
+        decidedBy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        petName:
+          type: string
+        clientName:
+          type: string
+      required:
+        - id
+        - orderId
+        - orderItemIds
+        - userId
+        - petId
+        - veterinarianUserId
+        - status
+        - ownerNote
+        - requestedAt
+        - decidedAt
+        - decidedBy
+        - createdAt
+    PrescriptionPetRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+    PrescriptionClientRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+      required:
+        - id
+        - displayName
+    PrescriptionDecisionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        decision:
+          type: string
+          enum:
+            - approve
+            - reject
+            - query
+        reasonCode:
+          type: object
+          nullable: true
+        reasonText:
+          type: object
+          nullable: true
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - decision
+        - reasonCode
+        - reasonText
+        - decidedBy
+        - decidedAt
+    PrescriptionRequestDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderItemIds:
+          type: array
+          items:
+            type: string
+        userId:
+          type: string
+        petId:
+          type: string
+        veterinarianUserId:
+          type: string
+        status:
+          type: string
+          enum: *a1
+        ownerNote:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+        decidedAt:
+          type: object
+          nullable: true
+        decidedBy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        pet:
+          $ref: "#/components/schemas/PrescriptionPetRefResponse"
+        client:
+          $ref: "#/components/schemas/PrescriptionClientRefResponse"
+        decisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrescriptionDecisionResponse"
+      required:
+        - id
+        - orderId
+        - orderItemIds
+        - userId
+        - petId
+        - veterinarianUserId
+        - status
+        - ownerNote
+        - requestedAt
+        - decidedAt
+        - decidedBy
+        - createdAt
+        - pet
+        - decisions
+    PrescriptionRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderItemIds:
+          type: array
+          items:
+            type: string
+        userId:
+          type: string
+        petId:
+          type: string
+        veterinarianUserId:
+          type: string
+        status:
+          type: string
+          enum: *a1
+        ownerNote:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+        decidedAt:
+          type: object
+          nullable: true
+        decidedBy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - orderId
+        - orderItemIds
+        - userId
+        - petId
+        - veterinarianUserId
+        - status
+        - ownerNote
+        - requestedAt
+        - decidedAt
+        - decidedBy
+        - createdAt
+    ChatWebSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        seq:
+          type: number
+        expiresAt:
+          type: string
+      required:
+        - sessionId
+        - seq
+        - expiresAt
+    ChatMobileSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        sessionToken:
+          type: string
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - sessionId
+        - sessionToken
+        - accessToken
+        - refreshToken
+        - expiresIn
+    ChatRefreshResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+    ChatMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        seq:
+          type: number
+        direction:
+          type: string
+        senderType:
+          type: string
+        body:
+          type: string
+        frameType:
+          type: string
+        citations:
+          nullable: true
+          type: array
+          items:
+            type: object
+        createdAt:
+          type: string
+      required:
+        - id
+        - seq
+        - direction
+        - senderType
+        - body
+        - frameType
+        - createdAt
+    ChatMessagesResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessageResponse"
+      required:
+        - messages
+    AiFindingResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        rule:
+          type: string
+        excerpt:
+          type: object
+          nullable: true
+        severity:
+          type: string
+      required:
+        - id
+        - rule
+        - excerpt
+        - severity
+    AiDocumentSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        source:
+          type: object
+          nullable: true
+        status:
+          type: string
+        effectiveDate:
+          type: object
+          nullable: true
+        version:
+          type: number
+        chunkCount:
+          type: number
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiFindingResponse"
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - title
+        - category
+        - source
+        - status
+        - effectiveDate
+        - version
+        - chunkCount
+        - findings
+        - createdAt
+        - updatedAt
+    AiDocumentPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiDocumentSummaryResponse"
+        cursor:
+          type: object
+          nullable: true
+        hasMore:
+          type: boolean
+      required:
+        - items
+        - cursor
+        - hasMore
+    TelegramAckResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum:
+            - true
+      required:
+        - ok
+    ArticleCategoryRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    ArticleTagRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    ArticleAuthorResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - displayName
+        - title
+    ArticleSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: object
+          nullable: true
+        coverObjectKey:
+          type: object
+          nullable: true
+        coverUrl:
+          type: object
+          nullable: true
+        status:
+          type: string
+        category:
+          $ref: "#/components/schemas/ArticleCategoryRefResponse"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleTagRefResponse"
+        author:
+          $ref: "#/components/schemas/ArticleAuthorResponse"
+        publishedAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - slug
+        - title
+        - excerpt
+        - coverObjectKey
+        - coverUrl
+        - status
+        - tags
+        - publishedAt
+        - createdAt
+        - updatedAt
+    ArticleSeoResponse:
+      type: object
+      properties:
+        metaTitle:
+          type: object
+          nullable: true
+        metaDescription:
+          type: object
+          nullable: true
+        canonicalPath:
+          type: object
+          nullable: true
+        noIndex:
+          type: boolean
+      required:
+        - metaTitle
+        - metaDescription
+        - canonicalPath
+        - noIndex
+    ArticleDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: object
+          nullable: true
+        coverObjectKey:
+          type: object
+          nullable: true
+        coverUrl:
+          type: object
+          nullable: true
+        status:
+          type: string
+        category:
+          $ref: "#/components/schemas/ArticleCategoryRefResponse"
+        tags:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleTagRefResponse"
+        author:
+          $ref: "#/components/schemas/ArticleAuthorResponse"
+        publishedAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        bodyMd:
+          type: string
+        seo:
+          $ref: "#/components/schemas/ArticleSeoResponse"
+        related:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleSummaryResponse"
+      required:
+        - id
+        - slug
+        - title
+        - excerpt
+        - coverObjectKey
+        - coverUrl
+        - status
+        - tags
+        - publishedAt
+        - createdAt
+        - updatedAt
+        - bodyMd
+        - related
+    CategoryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: object
+          nullable: true
+        sortOrder:
+          type: number
+      required:
+        - id
+        - name
+        - slug
+        - description
+        - sortOrder
+    TagResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    NewsletterSubscriptionResponse:
+      type: object
+      properties:
+        email:
+          type: string
+        status:
+          type: string
+      required:
+        - email
+        - status
+    AuditLogEntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        actorUserId:
+          type: object
+          nullable: true
+        actorRoles:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: object
+          nullable: true
+        requestId:
+          type: object
+          nullable: true
+        ipHash:
+          type: object
+          nullable: true
+        diff:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - actorUserId
+        - action
+        - entityType
+        - entityId
+        - createdAt
+    PaginationMetaResponse:
+      type: object
+      properties:
+        limit:
+          type: number
+        cursor:
+          type: object
+          nullable: true
+        hasMore:
+          type: boolean
+        total:
+          type: number
+    ResponseMetaResponse:
+      type: object
+      properties:
+        requestId:
+          type: string
+        timestamp:
+          type: string
+        pagination:
+          $ref: "#/components/schemas/PaginationMetaResponse"
+      required:
+        - requestId
+        - timestamp
+    ErrorDetailResponse:
+      type: object
+      properties:
+        field:
+          type: string
+        issue:
+          type: string
+      required:
+        - issue
+    ErrorBodyResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErrorDetailResponse"
+        requestId:
+          type: string
+      required:
+        - code
+        - message
+        - requestId
+    ErrorEnvelopeResponse:
+      type: object
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorBodyResponse"
+      required:
+        - error

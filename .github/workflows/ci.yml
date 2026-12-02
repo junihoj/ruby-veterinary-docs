@@ -1,0 +1,130 @@
+name: Docs CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: docs-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate canonical OpenAPI JSON
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          path = Path('openapi/openapi.json')
+          if not path.exists():
+              sys.exit('openapi/openapi.json is missing')
+          doc = json.loads(path.read_text(encoding='utf-8'))
+          if not str(doc.get('openapi', '')).startswith('3.'):
+              sys.exit('openapi/openapi.json is not OpenAPI 3.x')
+          if not doc.get('paths'):
+              sys.exit('openapi/openapi.json has no paths')
+
+          seen = set()
+          for route, item in doc['paths'].items():
+              for method, operation in item.items():
+                  if method.lower() not in {'get', 'post', 'put', 'patch', 'delete', 'options', 'head'}:
+                      continue
+                  label = f'{method.upper()} {route}'
+                  operation_id = operation.get('operationId')
+                  if not operation_id:
+                      sys.exit(f'{label}: missing operationId')
+                  if operation_id in seen:
+                      sys.exit(f'{label}: duplicate operationId {operation_id}')
+                  seen.add(operation_id)
+                  if not operation.get('responses'):
+                      sys.exit(f'{label}: missing responses')
+                  if 'security' not in operation:
+                      sys.exit(f'{label}: missing security declaration')
+          print(f'Validated {len(seen)} operations')
+          PY
+
+      - name: Install YAML parser
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install pyyaml
+
+      - name: Validate generated YAML views
+        run: |
+          .venv/bin/python - <<'PY'
+          import json, sys
+          from pathlib import Path
+          import yaml
+
+          methods = {'get', 'post', 'put', 'patch', 'delete', 'options', 'head'}
+          canonical = json.loads(Path('openapi/openapi.json').read_text(encoding='utf-8'))
+          canonical_ops = {}
+          for route, item in canonical['paths'].items():
+              for method, operation in item.items():
+                  if method.lower() in methods:
+                      canonical_ops[operation['operationId']] = (route, method.lower())
+
+          files = sorted(Path('openapi').glob('*.yaml'))
+          if not files:
+              sys.exit('no generated domain YAML files found')
+
+          seen = {}
+          for path in files:
+              with path.open(encoding='utf-8') as handle:
+                  doc = yaml.safe_load(handle)
+              if not isinstance(doc, dict) or not str(doc.get('openapi', '')).startswith('3.'):
+                  sys.exit(f'{path}: not an OpenAPI 3.x document')
+              for route, item in (doc.get('paths') or {}).items():
+                  for method, operation in item.items():
+                      if method.lower() not in methods:
+                          continue
+                      operation_id = operation.get('operationId')
+                      label = f'{method.upper()} {route}'
+                      if not operation_id:
+                          sys.exit(f'{path}: {label}: missing operationId')
+                      if operation_id not in canonical_ops:
+                          sys.exit(f'{path}: {label}: not in canonical openapi.json')
+                      expected_route, expected_method = canonical_ops[operation_id]
+                      if (route, method.lower()) != (expected_route, expected_method):
+                          sys.exit(f'{path}: {label}: canonical operation is {expected_method.upper()} {expected_route}')
+                      if operation_id in seen:
+                          sys.exit(f'{path}: {label}: duplicate across {seen[operation_id]} and {path}')
+                      seen[operation_id] = path
+
+          missing = sorted(set(canonical_ops) - set(seen))
+          if missing:
+              sys.exit(f'operations missing from generated YAML views: {", ".join(missing)}')
+          print(f'Validated {len(files)} domain YAML files covering {len(seen)} operations')
+          PY
+
+      - name: Check local Markdown links
+        run: |
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+          from urllib.parse import unquote
+
+          root = Path('.').resolve()
+          link = re.compile(r'\[[^\]]*\]\(([^)]+)\)')
+          failures = []
+          for path in root.rglob('*.md'):
+              if '.git' in path.parts:
+                  continue
+              text = path.read_text(encoding='utf-8', errors='ignore')
+              for target in link.findall(text):
+                  target = target.strip().split('#', 1)[0].split('?', 1)[0]
+                  if not target or '://' in target or target.startswith('mailto:'):
+                      continue
+                  resolved = (path.parent / unquote(target)).resolve()
+                  if not resolved.exists():
+                      failures.append(f'{path.relative_to(root)} -> {target}')
+          if failures:
+              print('\n'.join(failures))
+              sys.exit(f'{len(failures)} broken local Markdown link(s)')
+          print('Local Markdown links OK')
+          PY

@@ -1,0 +1,109 @@
+openapi: 3.0.3
+x-status: planned
+info:
+  title: ruby-veterinary WhatsApp Webhook (planned)
+  description: |
+    Future WhatsApp Business webhook contract. This file is intentionally
+    outside the live contract: it is not generated from the NestJS controllers,
+    is excluded from `openapi.json`, and must not be used to generate clients
+    until the WhatsApp adapter is implemented.
+  version: 1.0.0
+servers:
+  - url: https://api.ruby-veterinary.example.com/api/v1
+  - url: http://localhost:3000/api/v1
+tags:
+  - name: Webhooks
+    description: Inbound provider callbacks
+paths:
+  /webhooks/whatsapp/verify:
+    get:
+      tags: [Webhooks]
+      summary: Meta webhook verification handshake (planned)
+      operationId: verifyWhatsAppWebhook
+      x-status: planned
+      security: []
+      parameters:
+        - name: hub.mode
+          in: query
+          required: true
+          schema: { type: string, example: subscribe }
+        - name: hub.verify_token
+          in: query
+          required: true
+          schema: { type: string }
+        - name: hub.challenge
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Echo hub.challenge when the token matches
+          content:
+            text/plain:
+              schema: { type: string }
+        '403':
+          description: Invalid verify token
+  /webhooks/whatsapp:
+    post:
+      tags: [Webhooks]
+      summary: Inbound WhatsApp messages and status callbacks (planned)
+      operationId: receiveWhatsAppWebhook
+      x-status: planned
+      description: |
+        Verify the provider signature before parsing. Acknowledge within the
+        provider timeout, then process asynchronously and deduplicate by
+        provider message id. Keyword rules fire within the bot latency budget;
+        panic keywords raise EmergencyDetected with highest priority.
+      security:
+        - whatsappSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                entry:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      changes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            value:
+                              type: object
+                              properties:
+                                messages:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      id: { type: string }
+                                      from: { type: string }
+                                      type: { type: string }
+                                      text:
+                                        type: object
+                                        properties:
+                                          body: { type: string }
+                                statuses:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      id: { type: string }
+                                      status: { type: string }
+      responses:
+        '200':
+          description: Accepted for asynchronous processing
+        '401':
+          description: Signature verification failed (alert raised)
+components:
+  securitySchemes:
+    whatsappSignature:
+      type: apiKey
+      in: header
+      name: X-Hub-Signature-256
+      description: HMAC-SHA256 signature over the raw webhook body.

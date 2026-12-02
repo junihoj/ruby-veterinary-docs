@@ -89,7 +89,7 @@ The non-negotiable constraints that preserve context isolation, clinical safety,
 | # | Rule |
 |---|------|
 | 5.1 | All routes live under `/api/v1`; breaking changes require a new version prefix |
-| 5.2 | Response and error envelopes match `../openapi/components.yaml` |
+| 5.2 | Response and error envelopes match `../openapi/openapi.json` |
 | 5.3 | Clients branch on error `code`, never on `message` |
 | 5.4 | OpenAPI files in `../openapi/` are CI-verified against NestJS Swagger exports |
 | 5.5 | Emergency and degradation responses include plain-language fallback plus clinic phone |

@@ -349,6 +349,16 @@ Signature: the `X-Provider-Signature` header carries the hex HMAC-SHA256 of the 
 | `GET` | `/api/v1/admin/inbox/conversations` | Staff (`ops:inbox`) | Shared inbox state, concurrent agents supported |
 | `POST` | `/api/v1/admin/inbox/conversations/:id/claim` | Staff (`ops:inbox`) | Accept handover |
 | `POST` | `/api/v1/admin/inbox/conversations/:id/messages` | Staff (`ops:inbox`) | Agent reply |
+| `GET` | `/api/v1/admin/audit-log` | Staff (`audit:read`) | Append-only platform audit trail, filterable by actor, action, entity, and time range (M8) |
+
+Every successful or failed staff write is recorded in `operations.audit_log`
+with the actor, role snapshot, action, entity, request id, salted IP hash, and a
+redacted result snapshot. Request bodies and credentials are never stored. The
+pharmacy `rx_audit_log` remains the clinical decision trail and is not replaced.
+
+`GET /api/v1/metrics` is a Prometheus scrape endpoint outside the JSON
+contract. It is disabled by `METRICS_ENABLED=false`; when `METRICS_TOKEN` is set
+the token is required, otherwise only loopback clients may scrape it.
 
 ---
 
@@ -384,7 +394,7 @@ Outbound webhooks for future partners (practice management systems) are deferred
 
 # OpenAPI
 
-Machine-readable specifications are generated from the NestJS controllers with Swagger and exported to `openapi/`. Generated files are committed and verified in CI against this document; a drift check fails the build.
+Machine-readable specifications are generated from the NestJS controllers with Swagger and exported to `openapi/`. `openapi/openapi.json` is the canonical contract; the per-domain YAML files are generated documentation views. Generated files are committed and verified in CI against the live contract; a drift check, response-envelope check, security-consistency check, and Spectral lint fail the build.
 
 # Graceful Degradation Contract
 

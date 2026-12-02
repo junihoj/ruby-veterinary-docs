@@ -1,663 +1,3168 @@
-openapi: 3.1.0
-info:
-  title: ruby-veterinary Publishing API
-  description: Articles, taxonomy, and newsletter subscription.
-  version: 1.1.0
-servers:
-  - url: https://api.ruby-veterinary.example.com/api/v1
-  - url: http://localhost:3000/api/v1
-tags:
-  - name: Publishing
+openapi: 3.0.3
 paths:
   /articles:
     get:
-      tags: [Publishing]
-      summary: List published articles
       operationId: listArticles
-      security: []
       parameters:
-        - { $ref: '#/components/parameters/LimitParam' }
-        - { $ref: '#/components/parameters/CursorParam' }
         - name: category
+          required: false
           in: query
-          schema: { type: string }
+          description: Category slug
+          schema:
+            type: string
         - name: tag
+          required: false
           in: query
-          schema: { type: string }
+          description: Tag slug
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: 1–100, default 20
+          schema:
+            type: string
+        - name: cursor
+          required: false
+          in: query
+          description: art_… page cursor
+          schema:
+            type: string
       responses:
-        '200':
-          description: Published articles
+        "200":
+          description: Published articles, newest first.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleSummaryCollectionResponse' }
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ArticleSummaryResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: List published articles
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
     post:
-      tags: [Publishing]
-      summary: Create article draft
       operationId: createArticle
-      security:
-        - bearerAuth: []
+      parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [title, bodyMd]
-              properties:
-                title: { type: string, maxLength: 200 }
-                slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
-                excerpt: { type: string, maxLength: 500 }
-                bodyMd: { type: string, maxLength: 200000 }
-                coverObjectKey: { type: string }
-                categoryId: { type: string, example: cat_01H... }
-                tagIds:
-                  type: array
-                  maxItems: 20
-                  items: { type: string, example: tag_01H... }
-                authorProfileId:
-                  type: string
-                  example: stf_01H...
-                  description: Optional published staff-profile id; defaults to the acting user's profile.
-                relatedArticleIds:
-                  type: array
-                  maxItems: 10
-                  items: { type: string, example: art_01H... }
-                seo:
-                  type: object
-                  properties:
-                    metaTitle: { type: string, maxLength: 200 }
-                    metaDescription: { type: string, maxLength: 500 }
-                    canonicalPath: { type: string, maxLength: 500 }
-                    noIndex: { type: boolean, default: false }
+              $ref: "#/components/schemas/CreateArticleDto"
       responses:
-        '201':
-          description: Draft created
+        "201":
+          description: Draft created.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — unknown reference or duplicate slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Create article draft
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /articles/{slug}:
     get:
-      tags: [Publishing]
-      summary: Article detail with author, related feed, SEO metadata
       operationId: getArticle
-      security: []
       parameters:
         - name: slug
-          in: path
           required: true
-          schema: { type: string }
+          in: path
+          schema:
+            type: string
       responses:
-        '200':
-          description: Article
+        "200":
+          description: Published article.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND — unknown slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Article detail with author, related feed, SEO metadata
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
   /articles/{id}:
     patch:
-      tags: [Publishing]
-      summary: Edit article (draft or published)
       operationId: updateArticle
-      security:
-        - bearerAuth: []
       parameters:
         - name: id
-          in: path
           required: true
-          schema: { type: string, example: art_01H... }
+          in: path
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                title: { type: string, maxLength: 200 }
-                slug: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }
-                excerpt:
-                  type: string
-                  maxLength: 500
-                  nullable: true
-                  description: Null clears the excerpt.
-                bodyMd: { type: string, maxLength: 200000 }
-                coverObjectKey:
-                  type: string
-                  maxLength: 500
-                  nullable: true
-                  description: Null clears the cover object.
-                categoryId:
-                  type: string
-                  nullable: true
-                  description: An id connects a category; null clears it.
-                tagIds:
-                  type: array
-                  maxItems: 20
-                  description: Replaces the full tag set when present.
-                  items: { type: string }
-                authorProfileId: { type: string, example: stf_01H... }
-                relatedArticleIds:
-                  type: array
-                  maxItems: 10
-                  description: Replaces explicit relations; explicit relations win over category fallback.
-                  items: { type: string }
-                status: { type: string, enum: [draft, published, archived] }
-                seo:
-                  type: object
-                  properties:
-                    metaTitle: { type: string, maxLength: 200 }
-                    metaDescription: { type: string, maxLength: 500 }
-                    canonicalPath: { type: string, maxLength: 500 }
-                    noIndex: { type: boolean }
+              $ref: "#/components/schemas/UpdateArticleDto"
       responses:
-        '200':
-          description: Updated
+        "200":
+          description: Updated article.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — unknown reference or duplicate slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND — unknown article.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Edit article (draft or published)
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /articles/{id}/publish:
     post:
-      tags: [Publishing]
-      summary: Publish article; raises ArticlePublished
       operationId: publishArticle
-      security:
-        - bearerAuth: []
       parameters:
         - name: id
-          in: path
           required: true
-          schema: { type: string }
+          in: path
+          schema:
+            type: string
       responses:
-        '200':
-          description: Published (idempotent; repeated calls do not move publishedAt)
+        "200":
+          description: Published (idempotent).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND — unknown article.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Publish article; raises ArticlePublished
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /admin/articles:
     get:
-      tags: [Publishing]
-      summary: Staff list across every article status
       operationId: listAdminArticles
-      security:
-        - bearerAuth: []
       parameters:
-        - { $ref: '#/components/parameters/LimitParam' }
-        - { $ref: '#/components/parameters/CursorParam' }
         - name: status
+          required: false
           in: query
-          schema: { type: string, enum: [draft, published, archived] }
+          description: draft | published | archived
+          schema:
+            type: string
         - name: q
+          required: false
           in: query
-          description: Case-insensitive title/slug search
-          schema: { type: string }
+          description: Title/slug search
+          schema:
+            type: string
         - name: category
+          required: false
           in: query
-          schema: { type: string }
+          description: Category slug
+          schema:
+            type: string
         - name: tag
+          required: false
           in: query
-          schema: { type: string }
+          description: Tag slug
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: 1–100, default 20
+          schema:
+            type: string
+        - name: cursor
+          required: false
+          in: query
+          description: art_… page cursor
+          schema:
+            type: string
       responses:
-        '200':
-          description: Article page, most recently updated first
+        "200":
+          description: Article page, most recently updated first.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleSummaryCollectionResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ArticleSummaryResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — unknown status or cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Staff list of articles across every status
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /admin/articles/{id}:
     get:
-      tags: [Publishing]
-      summary: Staff article detail including drafts and archives
       operationId: getAdminArticle
-      security:
-        - bearerAuth: []
       parameters:
         - name: id
-          in: path
           required: true
-          schema: { type: string, example: art_01H... }
+          in: path
+          schema:
+            type: string
       responses:
-        '200':
-          description: Article
+        "200":
+          description: Article.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ArticleDetailResponse' }
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND — unknown article.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Staff article detail including drafts and archives
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /categories:
     get:
-      tags: [Publishing]
-      summary: List categories
       operationId: listCategories
-      security: []
+      parameters: []
       responses:
-        '200':
-          description: Categories
+        "200":
+          description: Categories in display order.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CategoryCollectionResponse' }
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CategoryResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: List categories
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
     post:
-      tags: [Publishing]
-      summary: Create category (staff)
       operationId: createCategory
-      security:
-        - bearerAuth: []
+      parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string }
-                slug: { type: string }
-                description: { type: string }
+              $ref: "#/components/schemas/CreateCategoryDto"
       responses:
-        '201':
-          description: Created
+        "201":
+          description: Created.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CategoryResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CategoryResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — duplicate slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Create category (staff)
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /categories/{id}:
     patch:
-      tags: [Publishing]
-      summary: Edit category (staff)
       operationId: updateCategory
-      security:
-        - bearerAuth: []
       parameters:
         - name: id
-          in: path
           required: true
-          schema: { type: string }
+          in: path
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                name: { type: string }
-                slug: { type: string }
-                description:
-                  type: string
-                  nullable: true
-                  description: Null clears the description.
-                sortOrder: { type: integer }
+              $ref: "#/components/schemas/UpdateCategoryDto"
       responses:
-        '200':
-          description: Updated
+        "200":
+          description: Updated.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CategoryResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CategoryResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — duplicate slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND — unknown category.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Edit category (staff)
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /tags:
     get:
-      tags: [Publishing]
-      summary: List tags
       operationId: listTags
-      security: []
+      parameters: []
       responses:
-        '200':
-          description: Tags
+        "200":
+          description: Tags in name order.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TagCollectionResponse' }
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TagResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: List tags
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
     post:
-      tags: [Publishing]
-      summary: Create tag (staff)
       operationId: createTag
-      security:
-        - bearerAuth: []
+      parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string }
-                slug: { type: string }
+              $ref: "#/components/schemas/CreateTagDto"
       responses:
-        '201':
-          description: Created
+        "201":
+          description: Created.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TagResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TagResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — duplicate slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Create tag (staff)
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /tags/{id}:
     patch:
-      tags: [Publishing]
-      summary: Edit tag (staff)
       operationId: updateTag
-      security:
-        - bearerAuth: []
       parameters:
         - name: id
-          in: path
           required: true
-          schema: { type: string }
+          in: path
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                name: { type: string }
-                slug: { type: string }
+              $ref: "#/components/schemas/UpdateTagDto"
       responses:
-        '200':
-          description: Updated
+        "200":
+          description: Updated.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TagResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/TagResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED — duplicate slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY — missing content:write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND — unknown tag.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Edit tag (staff)
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:write
   /newsletter/subscribe:
     post:
-      tags: [Publishing]
-      summary: Newsletter email capture (rate limited, idempotent UX)
       operationId: subscribeNewsletter
-      security: []
+      parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-                source: { type: string }
+              $ref: "#/components/schemas/SubscribeNewsletterDto"
       responses:
-        '201':
-          description: Subscription recorded (pending, existing, or reactivated)
+        "201":
+          description: Subscription recorded (pending or existing active).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/NewsletterResponse' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '429':
-          $ref: '#/components/responses/RateLimited'
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/NewsletterSubscriptionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "429":
+          description: RATE_LIMITED — 5 submissions per 10 minutes per IP.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Newsletter email capture (rate limited, idempotent UX)
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
+info:
+  title: ruby-veterinary Publishing API
+  description: "Modular monolith API for the ruby-veterinary clinic platform. Every 2xx response is
+    wrapped in `{ data, meta }`; every error uses `{ error: { code, message, details?, requestId }
+    }`."
+  version: 1.0.0
+  contact: {}
+tags:
+  - name: Publishing
+    description: Articles, taxonomy, and newsletter
+servers:
+  - url: https://api.ruby-veterinary.example.com/api/v1
+    description: Production
+  - url: http://localhost:3000/api/v1
+    description: Local development
 components:
   securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
-  parameters:
-    LimitParam:
-      name: limit
-      in: query
-      required: false
-      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-    CursorParam:
-      name: cursor
-      in: query
-      required: false
-      schema: { type: string }
+    bearerAuth:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Staff/client access token issued by /auth/login.
+    chatSessionCookie:
+      type: apiKey
+      in: cookie
+      name: rv_chat_session
+      description: Web chat session cookie.
+    chatSession:
+      scheme: bearer
+      bearerFormat: JWT
+      type: http
+      description: Mobile chat session access token.
+    paymentSignature:
+      type: apiKey
+      in: header
+      name: x-provider-signature
+      description: HMAC-SHA256 signature over the raw webhook body.
+    telegramSecret:
+      type: apiKey
+      in: header
+      name: x-telegram-bot-api-secret-token
+      description: Telegram webhook secret configured with setWebhook.
+    metricsToken:
+      type: apiKey
+      in: header
+      name: x-metrics-token
+      description: Configured METRICS_TOKEN; loopback otherwise.
   schemas:
-    Meta:
+    RegisterRequestDto:
       type: object
-      required: [requestId, timestamp]
-      properties:
-        requestId: { type: string }
-        timestamp: { type: string, format: date-time }
-    PaginationMeta:
+      properties: {}
+    LoginRequestDto:
+      type: object
+      properties: {}
+    RefreshRequestDto:
+      type: object
+      properties: {}
+    CreateArticleDto:
+      type: object
+      properties: {}
+    UpdateArticleDto:
+      type: object
+      properties: {}
+    CreateCategoryDto:
+      type: object
+      properties: {}
+    UpdateCategoryDto:
+      type: object
+      properties: {}
+    CreateTagDto:
+      type: object
+      properties: {}
+    UpdateTagDto:
+      type: object
+      properties: {}
+    SubscribeNewsletterDto:
+      type: object
+      properties: {}
+    AppointmentRequestCreateDto:
+      type: object
+      properties: {}
+    IntakeSubmissionCreateDto:
+      type: object
+      properties: {}
+    SignUploadDto:
+      type: object
+      properties: {}
+    TriageAppointmentRequestDto:
+      type: object
+      properties: {}
+    UpdateIntakeSubmissionDto:
+      type: object
+      properties: {}
+    AcceptIntakeSubmissionDto:
+      type: object
+      properties: {}
+    UpdateHistoryUploadDto:
+      type: object
+      properties: {}
+    ClientCreateDto:
+      type: object
+      properties: {}
+    ClientUpdateDto:
+      type: object
+      properties: {}
+    PetCreateDto:
+      type: object
+      properties: {}
+    PetUpdateDto:
+      type: object
+      properties: {}
+    MedicalHistoryCreateDto:
+      type: object
+      properties: {}
+    SetPrimaryVeterinarianDto:
+      type: object
+      properties: {}
+    AddCartItemDto:
+      type: object
+      properties: {}
+    UpdateCartItemDto:
+      type: object
+      properties: {}
+    QuoteRequestDto:
+      type: object
+      properties: {}
+    CheckoutRequestDto:
+      type: object
+      properties: {}
+    CreateSubscriptionDto:
+      type: object
+      properties: {}
+    UpdateSubscriptionDto:
+      type: object
+      properties: {}
+    AdminCreateProductDto:
+      type: object
+      properties: {}
+    AdminUpdateProductDto:
+      type: object
+      properties: {}
+    AdminCreateDownloadFileDto:
+      type: object
+      properties: {}
+    ApprovePrescriptionDto:
+      type: object
+      properties: {}
+    PrescriptionReasonDto:
+      type: object
+      properties: {}
+    UpdateDocumentBodyDto:
+      type: object
+      properties: {}
+    HealthLiveResponse:
       type: object
       properties:
-        limit: { type: integer }
-        cursor: { type: string, nullable: true }
-        hasMore: { type: boolean }
-    ArticleCategory:
-      type: object
-      required: [id, name, slug]
-      properties:
-        id: { type: string, example: cat_01H... }
-        name: { type: string }
-        slug: { type: string }
-    ArticleTag:
-      type: object
-      required: [id, name, slug]
-      properties:
-        id: { type: string, example: tag_01H... }
-        name: { type: string }
-        slug: { type: string }
-    ArticleAuthor:
-      type: object
-      nullable: true
-      required: [id, displayName, title]
-      properties:
-        id: { type: string, example: stf_01H... }
-        displayName: { type: string }
-        title: { type: string }
-    ArticleSeo:
-      type: object
-      nullable: true
-      properties:
-        metaTitle: { type: string, nullable: true }
-        metaDescription: { type: string, nullable: true }
-        canonicalPath: { type: string, nullable: true }
-        noIndex: { type: boolean }
-    ArticleSummary:
-      type: object
-      required:
-        [id, slug, title, excerpt, coverObjectKey, coverUrl, status, category, tags, author, publishedAt, createdAt, updatedAt]
-      properties:
-        id: { type: string, example: art_01H... }
-        slug: { type: string }
-        title: { type: string }
-        excerpt: { type: string, nullable: true }
-        coverObjectKey: { type: string, nullable: true }
-        coverUrl:
+        status:
           type: string
+          enum:
+            - ok
+      required:
+        - status
+    HealthReadyResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - error
+            - shutting_down
+        info:
+          type: object
+        error:
+          type: object
+        details:
+          type: object
+      required:
+        - status
+    AuthUserResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: object
           nullable: true
-          description: Short-lived signed URL; null when storage signing fails.
-        status: { type: string, enum: [draft, published, archived] }
+        kind:
+          type: string
+          enum:
+            - client
+            - staff
+        roles:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - email
+        - displayName
+        - kind
+        - roles
+    TokenPairResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: number
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresIn
+    AuthTokensResponse:
+      type: object
+      properties:
+        tokens:
+          $ref: "#/components/schemas/TokenPairResponse"
+        user:
+          $ref: "#/components/schemas/AuthUserResponse"
+      required:
+        - tokens
+        - user
+    ClinicStandardHoursResponse:
+      type: object
+      properties:
+        weekday:
+          type: number
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+      required:
+        - weekday
+        - opensAt
+        - closesAt
+        - closed
+    ClinicHolidayHoursResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+      required:
+        - date
+        - opensAt
+        - closesAt
+        - closed
+    ClinicHoursResponse:
+      type: object
+      properties:
+        timezone:
+          type: string
+        openNow:
+          type: boolean
+        standard:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicStandardHoursResponse"
+        holidays:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicHolidayHoursResponse"
+      required:
+        - timezone
+        - openNow
+        - standard
+        - holidays
+    ClinicAddressResponse:
+      type: object
+      properties:
+        line1:
+          type: string
+        line2:
+          type: object
+          nullable: true
+        city:
+          type: string
+        region:
+          type: object
+          nullable: true
+        postalCode:
+          type: object
+          nullable: true
+        country:
+          type: string
+      required:
+        - line1
+        - line2
+        - city
+        - region
+        - postalCode
+        - country
+    ClinicContactResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          $ref: "#/components/schemas/ClinicAddressResponse"
+        mainPhone:
+          type: string
+        emergencyPhone:
+          type: string
+        whatsappDisplay:
+          type: object
+          nullable: true
+      required:
+        - name
+        - address
+        - mainPhone
+        - emergencyPhone
+        - whatsappDisplay
+    ServiceSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        baselinePrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
         category:
-          allOf:
-            - $ref: '#/components/schemas/ArticleCategory'
+          type: string
+        featured:
+          type: boolean
+      required:
+        - id
+        - name
+        - slug
+        - summary
+        - baselinePrice
+        - currency
+        - category
+        - featured
+    ServiceDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        baselinePrice:
+          type: object
           nullable: true
+        currency:
+          type: object
+          nullable: true
+        category:
+          type: string
+        featured:
+          type: boolean
+        descriptionMd:
+          type: object
+          nullable: true
+        requiresAppointment:
+          type: boolean
+      required:
+        - id
+        - name
+        - slug
+        - summary
+        - baselinePrice
+        - currency
+        - category
+        - featured
+        - descriptionMd
+        - requiresAppointment
+    StaffProfileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: string
+        credentials:
+          type: array
+          items:
+            type: string
+        accreditations:
+          type: array
+          items:
+            type: string
+        bioMd:
+          type: object
+          nullable: true
+        photoUrl:
+          type: object
+          nullable: true
+        specialisms:
+          type: array
+          items:
+            type: string
+      required:
+        - id
+        - displayName
+        - title
+        - credentials
+        - accreditations
+        - bioMd
+        - photoUrl
+        - specialisms
+    ClinicDocumentSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: object
+          nullable: true
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+      required:
+        - id
+        - title
+        - slug
+        - description
+        - mimeType
+        - byteSize
+    ClinicDocumentDownloadResponse:
+      type: object
+      properties:
+        downloadUrl:
+          type: string
+        expiresAt:
+          type: string
+      required:
+        - downloadUrl
+        - expiresAt
+    ProductCategoryRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    ProductSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        productType:
+          type: string
+        isVirtual:
+          type: boolean
+        isDownloadable:
+          type: boolean
+        requiresPrescription:
+          type: boolean
+        featured:
+          type: boolean
+        purchasable:
+          type: boolean
+        fromPrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        externalUrl:
+          type: object
+          nullable: true
+        buttonText:
+          type: object
+          nullable: true
+        category:
+          $ref: "#/components/schemas/ProductCategoryRefResponse"
+      required:
+        - id
+        - categoryId
+        - name
+        - slug
+        - summary
+        - productType
+        - isVirtual
+        - isDownloadable
+        - requiresPrescription
+        - featured
+        - purchasable
+        - fromPrice
+        - currency
+        - externalUrl
+        - buttonText
+        - category
+    ProductFacetsResponse:
+      type: object
+      properties:
+        petTypes:
+          type: array
+          items:
+            type: string
+        lifeStages:
+          type: array
+          items:
+            type: string
+        conditions:
+          type: array
+          items:
+            type: string
+      required:
+        - petTypes
+        - lifeStages
+        - conditions
+    ProductVariantResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        sku:
+          type: string
+        price:
+          type: string
+        compareAtPrice:
+          type: object
+          nullable: true
+        currency:
+          type: string
+        availableQuantity:
+          type: number
+        stockReserved:
+          type: number
+        isDefault:
+          type: boolean
+        active:
+          type: boolean
+        weightGrams:
+          type: object
+          nullable: true
+      required:
+        - id
+        - name
+        - sku
+        - price
+        - compareAtPrice
+        - currency
+        - availableQuantity
+        - stockReserved
+        - isDefault
+        - active
+        - weightGrams
+    ProductMemberResponse:
+      type: object
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        fromPrice:
+          type: object
+          nullable: true
+        sortOrder:
+          type: number
+      required:
+        - productId
+        - name
+        - slug
+        - summary
+        - fromPrice
+        - sortOrder
+    ProductSlotOptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        variantId:
+          type: object
+          nullable: true
+        quantity:
+          type: number
+        priceOverride:
+          type: object
+          nullable: true
+      required:
+        - id
+        - productId
+        - name
+        - slug
+        - variantId
+        - quantity
+        - priceOverride
+    ProductSlotResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: object
+          nullable: true
+        position:
+          type: number
+        minSelect:
+          type: number
+        maxSelect:
+          type: number
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSlotOptionResponse"
+      required:
+        - id
+        - name
+        - description
+        - position
+        - minSelect
+        - maxSelect
+        - options
+    ProductDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        productType:
+          type: string
+        isVirtual:
+          type: boolean
+        isDownloadable:
+          type: boolean
+        requiresPrescription:
+          type: boolean
+        featured:
+          type: boolean
+        purchasable:
+          type: boolean
+        fromPrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        externalUrl:
+          type: object
+          nullable: true
+        buttonText:
+          type: object
+          nullable: true
+        category:
+          $ref: "#/components/schemas/ProductCategoryRefResponse"
+        descriptionMd:
+          type: object
+          nullable: true
+        requiresPetClaim:
+          type: boolean
+        pricingMode:
+          type: object
+          nullable: true
+        published:
+          type: boolean
+        facets:
+          $ref: "#/components/schemas/ProductFacetsResponse"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductVariantResponse"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductMemberResponse"
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSlotResponse"
+      required:
+        - id
+        - categoryId
+        - name
+        - slug
+        - summary
+        - productType
+        - isVirtual
+        - isDownloadable
+        - requiresPrescription
+        - featured
+        - purchasable
+        - fromPrice
+        - currency
+        - externalUrl
+        - buttonText
+        - category
+        - descriptionMd
+        - requiresPetClaim
+        - pricingMode
+        - published
+        - facets
+        - variants
+        - members
+        - slots
+    CartItemComponentResponse:
+      type: object
+      properties:
+        slotId:
+          type: string
+        productId:
+          type: string
+        variantId:
+          type: string
+        quantity:
+          type: number
+      required:
+        - slotId
+        - productId
+        - variantId
+        - quantity
+    CartItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        variantId:
+          type: object
+          nullable: true
+        name:
+          type: string
+        slug:
+          type: string
+        variantName:
+          type: object
+          nullable: true
+        productType:
+          type: string
+        requiresPrescription:
+          type: boolean
+        quantity:
+          type: number
+        unitPrice:
+          type: string
+        lineTotal:
+          type: string
+        currency:
+          type: string
+        petId:
+          type: object
+          nullable: true
+        addedAt:
+          type: string
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemComponentResponse"
+      required:
+        - id
+        - productId
+        - variantId
+        - name
+        - slug
+        - variantName
+        - productType
+        - requiresPrescription
+        - quantity
+        - unitPrice
+        - lineTotal
+        - currency
+        - petId
+        - addedAt
+        - components
+    CartResponse:
+      type: object
+      properties:
+        id:
+          type: object
+          nullable: true
+        status:
+          type: string
+        itemCount:
+          type: number
+        subtotal:
+          type: string
+        currency:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemResponse"
+      required:
+        - id
+        - status
+        - itemCount
+        - subtotal
+        - currency
+        - items
+    QuoteLineResponse:
+      type: object
+      properties:
+        variantId:
+          type: object
+          nullable: true
+        quantity:
+          type: number
+        unitPrice:
+          type: string
+        lineTotal:
+          type: string
+      required:
+        - variantId
+        - quantity
+        - unitPrice
+        - lineTotal
+    QuoteResponse:
+      type: object
+      properties:
+        fulfilmentMethod:
+          type: string
+        currency:
+          type: string
+        subtotal:
+          type: string
+        taxTotal:
+          type: string
+        shippingTotal:
+          type: string
+        grandTotal:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuoteLineResponse"
+      required:
+        - fulfilmentMethod
+        - currency
+        - subtotal
+        - taxTotal
+        - shippingTotal
+        - grandTotal
+        - lines
+    ShippingAddressResponse:
+      type: object
+      properties:
+        line1:
+          type: string
+        line2:
+          type: object
+          nullable: true
+        city:
+          type: string
+        region:
+          type: object
+          nullable: true
+        postalCode:
+          type: object
+          nullable: true
+        country:
+          type: string
+      required:
+        - line1
+        - city
+        - country
+    OrderItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        variantId:
+          type: object
+          nullable: true
+        name:
+          type: string
+        quantity:
+          type: number
+        unitPrice:
+          type: string
+        lineTotal:
+          type: string
+        petId:
+          type: object
+          nullable: true
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartItemComponentResponse"
+      required:
+        - id
+        - productId
+        - variantId
+        - name
+        - quantity
+        - unitPrice
+        - lineTotal
+        - petId
+        - components
+    FulfilmentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        method:
+          type: string
+        status:
+          type: string
+        carrier:
+          type: object
+          nullable: true
+        trackingNumber:
+          type: object
+          nullable: true
+        pickupCode:
+          type: object
+          nullable: true
+        estimatedReadyAt:
+          type: object
+          nullable: true
+        completedAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - method
+        - status
+        - carrier
+        - trackingNumber
+        - pickupCode
+        - estimatedReadyAt
+        - completedAt
+    PaymentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        gateway:
+          type: string
+        status:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        gatewayPaymentRef:
+          type: object
+          nullable: true
+        failureCode:
+          type: object
+          nullable: true
+        capturedAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - gateway
+        - status
+        - amount
+        - currency
+        - gatewayPaymentRef
+        - failureCode
+        - capturedAt
+    OrderDownloadGrantResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        downloadsUsed:
+          type: number
+        maxDownloads:
+          type: object
+          nullable: true
+        expiresAt:
+          type: object
+          nullable: true
+        revoked:
+          type: boolean
+      required:
+        - id
+        - productId
+        - downloadsUsed
+        - maxDownloads
+        - expiresAt
+        - revoked
+    OrderResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        currency:
+          type: string
+        subtotal:
+          type: string
+        taxTotal:
+          type: string
+        shippingTotal:
+          type: string
+        grandTotal:
+          type: string
+        fulfilmentMethod:
+          type: string
+        shippingAddress:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ShippingAddressResponse"
+        prescriptionStatus:
+          type: object
+          nullable: true
+        placedAt:
+          type: string
+        updatedAt:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        fulfilment:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/FulfilmentResponse"
+        payment:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/PaymentResponse"
+        downloads:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderDownloadGrantResponse"
+      required:
+        - id
+        - status
+        - currency
+        - subtotal
+        - taxTotal
+        - shippingTotal
+        - grandTotal
+        - fulfilmentMethod
+        - prescriptionStatus
+        - placedAt
+        - updatedAt
+        - items
+        - downloads
+    DownloadFileGrantResponse:
+      type: object
+      properties:
+        grantId:
+          type: string
+        fileName:
+          type: string
+        fileSizeBytes:
+          type: number
+        mimeType:
+          type: string
+        downloadsUsed:
+          type: number
+        maxDownloads:
+          type: object
+          nullable: true
+        remainingDownloads:
+          type: object
+          nullable: true
+        expiresAt:
+          type: object
+          nullable: true
+        revoked:
+          type: boolean
+      required:
+        - grantId
+        - fileName
+        - fileSizeBytes
+        - mimeType
+        - downloadsUsed
+        - maxDownloads
+        - remainingDownloads
+        - expiresAt
+        - revoked
+    DownloadUrlResponse:
+      type: object
+      properties:
+        grantId:
+          type: string
+        fileName:
+          type: string
+        url:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - grantId
+        - fileName
+        - url
+        - expiresIn
+    SubscriptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        productName:
+          type: string
+        variantId:
+          type: string
+        variantName:
+          type: string
+        petId:
+          type: object
+          nullable: true
+        frequency:
+          type: string
+        status:
+          type: string
+        nextOrderAt:
+          type: string
+        cancelReason:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - productId
+        - productName
+        - variantId
+        - variantName
+        - petId
+        - frequency
+        - status
+        - nextOrderAt
+        - cancelReason
+        - createdAt
+        - updatedAt
+    DownloadFileUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        fileName:
+          type: string
+        objectKey:
+          type: string
+        fileSizeBytes:
+          type: number
+        mimeType:
+          type: string
+        uploadUrl:
+          type: string
+        uploadExpiresIn:
+          type: number
+      required:
+        - id
+        - productId
+        - fileName
+        - objectKey
+        - fileSizeBytes
+        - mimeType
+        - uploadUrl
+        - uploadExpiresIn
+    PaymentWebhookAckResponse:
+      type: object
+      properties:
+        received:
+          type: boolean
+        duplicate:
+          type: boolean
+        ignored:
+          type: boolean
+      required:
+        - received
+        - duplicate
+    CreateAppointmentRequestResultResponse:
+      type: object
+      properties:
+        appointmentRequestId:
+          type: string
+        status:
+          type: string
+      required:
+        - appointmentRequestId
+        - status
+    CreateIntakeSubmissionResultResponse:
+      type: object
+      properties:
+        intakeSubmissionId:
+          type: string
+        status:
+          type: string
+      required:
+        - intakeSubmissionId
+        - status
+    SignUploadResultResponse:
+      type: object
+      properties:
+        uploadId:
+          type: object
+          nullable: true
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        method:
+          type: string
+          enum:
+            - PUT
+        headers:
+          type: object
+        expiresAt:
+          type: string
+      required:
+        - uploadId
+        - objectKey
+        - uploadUrl
+        - method
+        - headers
+        - expiresAt
+    IntakeStatusResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - status
+    AppointmentRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+        petName:
+          type: string
+        petSpecies:
+          type: string
+        reason:
+          type: string
+        preferredWindowStart:
+          type: string
+        preferredWindowEnd:
+          type: string
+        urgency:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - contactName
+        - contactPhone
+        - contactEmail
+        - petName
+        - reason
+        - urgency
+        - status
+        - createdAt
+        - updatedAt
+    IntakeSubmissionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        contactName:
+          type: string
+        contactPhone:
+          type: string
+        contactEmail:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        existingClient:
+          type: boolean
+        preferredVetUserId:
+          type: string
+        notes:
+          type: string
+        status:
+          type: string
+        uploadIds:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - contactName
+        - contactPhone
+        - contactEmail
+        - existingClient
+        - status
+        - uploadIds
+        - createdAt
+        - updatedAt
+    CarePetSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        species:
+          type: string
+        breed:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - species
+        - status
+    AcceptIntakeResultResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - accepted
+        clientId:
+          type: string
+        pets:
+          type: array
+          items:
+            $ref: "#/components/schemas/CarePetSummaryResponse"
+      required:
+        - status
+        - clientId
+        - pets
+    HistoryUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        appointmentRequestId:
+          type: object
+          nullable: true
+        intakeSubmissionId:
+          type: object
+          nullable: true
+        fileName:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        uploadedByUserId:
+          type: object
+          nullable: true
+        status:
+          type: string
+        rejectionReason:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - appointmentRequestId
+        - intakeSubmissionId
+        - mimeType
+        - byteSize
+        - uploadedByUserId
+        - status
+        - rejectionReason
+        - createdAt
+    UploadUrlResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        expiresIn:
+          type: number
+        fileName:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+      required:
+        - url
+        - expiresIn
+        - mimeType
+        - byteSize
+    OwnerPetSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        species:
+          type: string
+        breed:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - species
+        - status
+    ClientResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        displayName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        preferredContact:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - displayName
+        - phone
+        - preferredContact
+        - source
+        - status
+        - createdAt
+        - updatedAt
+    PetResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        clientId:
+          type: string
+        name:
+          type: string
+        species:
+          type: string
+        breed:
+          type: string
+        sex:
+          type: string
+        neutered:
+          type: boolean
+        dateOfBirth:
+          type: string
+        weightKg:
+          type: number
+        microchipId:
+          type: string
+        notes:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - clientId
+        - name
+        - species
+        - status
+        - createdAt
+        - updatedAt
+    ClientDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: object
+          nullable: true
+        displayName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        addressLine1:
+          type: string
+        addressLine2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        preferredContact:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        pets:
+          type: array
+          items:
+            $ref: "#/components/schemas/PetResponse"
+      required:
+        - id
+        - userId
+        - displayName
+        - phone
+        - preferredContact
+        - source
+        - status
+        - createdAt
+        - updatedAt
+        - pets
+    MedicalHistoryRecordResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        petId:
+          type: string
+        title:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        source:
+          type: string
+        uploadedByUserId:
+          type: object
+          nullable: true
+        visitDate:
+          type: string
+        summary:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - petId
+        - title
+        - mimeType
+        - byteSize
+        - source
+        - uploadedByUserId
+        - createdAt
+    MedicalHistoryRecordUploadResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        petId:
+          type: string
+        title:
+          type: string
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        source:
+          type: string
+        uploadedByUserId:
+          type: object
+          nullable: true
+        visitDate:
+          type: string
+        summary:
+          type: string
+        createdAt:
+          type: string
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        uploadExpiresIn:
+          type: number
+      required:
+        - id
+        - petId
+        - title
+        - mimeType
+        - byteSize
+        - source
+        - uploadedByUserId
+        - createdAt
+        - objectKey
+        - uploadUrl
+        - uploadExpiresIn
+    PrimaryVeterinarianLinkResponse:
+      type: object
+      properties:
+        veterinarianUserId:
+          type: string
+        effectiveFrom:
+          type: string
+        effectiveTo:
+          type: object
+          nullable: true
+      required:
+        - veterinarianUserId
+        - effectiveFrom
+        - effectiveTo
+    PrescriptionQueueItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderItemIds:
+          type: array
+          items:
+            type: string
+        userId:
+          type: string
+        petId:
+          type: string
+        veterinarianUserId:
+          type: string
+        status:
+          type: string
+          enum: &a1
+            - pending
+            - approved
+            - rejected
+            - queried
+        ownerNote:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+        decidedAt:
+          type: object
+          nullable: true
+        decidedBy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        petName:
+          type: string
+        clientName:
+          type: string
+      required:
+        - id
+        - orderId
+        - orderItemIds
+        - userId
+        - petId
+        - veterinarianUserId
+        - status
+        - ownerNote
+        - requestedAt
+        - decidedAt
+        - decidedBy
+        - createdAt
+    PrescriptionPetRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+    PrescriptionClientRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+      required:
+        - id
+        - displayName
+    PrescriptionDecisionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        decision:
+          type: string
+          enum:
+            - approve
+            - reject
+            - query
+        reasonCode:
+          type: object
+          nullable: true
+        reasonText:
+          type: object
+          nullable: true
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - decision
+        - reasonCode
+        - reasonText
+        - decidedBy
+        - decidedAt
+    PrescriptionRequestDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderItemIds:
+          type: array
+          items:
+            type: string
+        userId:
+          type: string
+        petId:
+          type: string
+        veterinarianUserId:
+          type: string
+        status:
+          type: string
+          enum: *a1
+        ownerNote:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+        decidedAt:
+          type: object
+          nullable: true
+        decidedBy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        pet:
+          $ref: "#/components/schemas/PrescriptionPetRefResponse"
+        client:
+          $ref: "#/components/schemas/PrescriptionClientRefResponse"
+        decisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrescriptionDecisionResponse"
+      required:
+        - id
+        - orderId
+        - orderItemIds
+        - userId
+        - petId
+        - veterinarianUserId
+        - status
+        - ownerNote
+        - requestedAt
+        - decidedAt
+        - decidedBy
+        - createdAt
+        - pet
+        - decisions
+    PrescriptionRequestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderItemIds:
+          type: array
+          items:
+            type: string
+        userId:
+          type: string
+        petId:
+          type: string
+        veterinarianUserId:
+          type: string
+        status:
+          type: string
+          enum: *a1
+        ownerNote:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+        decidedAt:
+          type: object
+          nullable: true
+        decidedBy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - orderId
+        - orderItemIds
+        - userId
+        - petId
+        - veterinarianUserId
+        - status
+        - ownerNote
+        - requestedAt
+        - decidedAt
+        - decidedBy
+        - createdAt
+    ChatWebSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        seq:
+          type: number
+        expiresAt:
+          type: string
+      required:
+        - sessionId
+        - seq
+        - expiresAt
+    ChatMobileSessionResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+        sessionToken:
+          type: string
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - sessionId
+        - sessionToken
+        - accessToken
+        - refreshToken
+        - expiresIn
+    ChatRefreshResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - accessToken
+        - refreshToken
+        - expiresIn
+    ChatMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        seq:
+          type: number
+        direction:
+          type: string
+        senderType:
+          type: string
+        body:
+          type: string
+        frameType:
+          type: string
+        citations:
+          nullable: true
+          type: array
+          items:
+            type: object
+        createdAt:
+          type: string
+      required:
+        - id
+        - seq
+        - direction
+        - senderType
+        - body
+        - frameType
+        - createdAt
+    ChatMessagesResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessageResponse"
+      required:
+        - messages
+    AiFindingResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        rule:
+          type: string
+        excerpt:
+          type: object
+          nullable: true
+        severity:
+          type: string
+      required:
+        - id
+        - rule
+        - excerpt
+        - severity
+    AiDocumentSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        source:
+          type: object
+          nullable: true
+        status:
+          type: string
+        effectiveDate:
+          type: object
+          nullable: true
+        version:
+          type: number
+        chunkCount:
+          type: number
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiFindingResponse"
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - title
+        - category
+        - source
+        - status
+        - effectiveDate
+        - version
+        - chunkCount
+        - findings
+        - createdAt
+        - updatedAt
+    AiDocumentPageResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiDocumentSummaryResponse"
+        cursor:
+          type: object
+          nullable: true
+        hasMore:
+          type: boolean
+      required:
+        - items
+        - cursor
+        - hasMore
+    TelegramAckResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum:
+            - true
+      required:
+        - ok
+    ArticleCategoryRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    ArticleTagRefResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    ArticleAuthorResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: string
+      required:
+        - id
+        - displayName
+        - title
+    ArticleSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: object
+          nullable: true
+        coverObjectKey:
+          type: object
+          nullable: true
+        coverUrl:
+          type: object
+          nullable: true
+        status:
+          type: string
+        category:
+          $ref: "#/components/schemas/ArticleCategoryRefResponse"
         tags:
           type: array
-          items: { $ref: '#/components/schemas/ArticleTag' }
-        author: { $ref: '#/components/schemas/ArticleAuthor' }
-        publishedAt: { type: string, format: date-time, nullable: true }
-        createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time }
-    ArticleDetail:
-      allOf:
-        - $ref: '#/components/schemas/ArticleSummary'
-        - type: object
-          required: [bodyMd, seo, related]
-          properties:
-            bodyMd: { type: string }
-            seo: { $ref: '#/components/schemas/ArticleSeo' }
-            related:
-              type: array
-              description: Public detail uses explicit published relations, then same-category fallback; staff responses show explicit published relations only.
-              items: { $ref: '#/components/schemas/ArticleSummary' }
-    Category:
+          items:
+            $ref: "#/components/schemas/ArticleTagRefResponse"
+        author:
+          $ref: "#/components/schemas/ArticleAuthorResponse"
+        publishedAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - slug
+        - title
+        - excerpt
+        - coverObjectKey
+        - coverUrl
+        - status
+        - tags
+        - publishedAt
+        - createdAt
+        - updatedAt
+    ArticleSeoResponse:
       type: object
-      required: [id, name, slug, description, sortOrder]
       properties:
-        id: { type: string, example: cat_01H... }
-        name: { type: string }
-        slug: { type: string }
-        description: { type: string, nullable: true }
-        sortOrder: { type: integer }
-    Tag:
-      type: object
-      required: [id, name, slug]
-      properties:
-        id: { type: string, example: tag_01H... }
-        name: { type: string }
-        slug: { type: string }
-    NewsletterSubscription:
-      type: object
-      required: [email, status]
-      properties:
-        email: { type: string, format: email }
-        status: { type: string, enum: [pending, active, unsubscribed] }
+        metaTitle:
+          type: object
+          nullable: true
+        metaDescription:
+          type: object
+          nullable: true
+        canonicalPath:
+          type: object
+          nullable: true
+        noIndex:
+          type: boolean
+      required:
+        - metaTitle
+        - metaDescription
+        - canonicalPath
+        - noIndex
     ArticleDetailResponse:
       type: object
-      required: [data, meta]
       properties:
-        data: { $ref: '#/components/schemas/ArticleDetail' }
-        meta: { $ref: '#/components/schemas/Meta' }
-    ArticleSummaryCollectionResponse:
-      type: object
-      required: [data, meta]
-      properties:
-        data:
+        id:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: object
+          nullable: true
+        coverObjectKey:
+          type: object
+          nullable: true
+        coverUrl:
+          type: object
+          nullable: true
+        status:
+          type: string
+        category:
+          $ref: "#/components/schemas/ArticleCategoryRefResponse"
+        tags:
           type: array
-          items: { $ref: '#/components/schemas/ArticleSummary' }
-        meta:
-          allOf:
-            - $ref: '#/components/schemas/Meta'
-            - type: object
-              properties:
-                pagination: { $ref: '#/components/schemas/PaginationMeta' }
+          items:
+            $ref: "#/components/schemas/ArticleTagRefResponse"
+        author:
+          $ref: "#/components/schemas/ArticleAuthorResponse"
+        publishedAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        bodyMd:
+          type: string
+        seo:
+          $ref: "#/components/schemas/ArticleSeoResponse"
+        related:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleSummaryResponse"
+      required:
+        - id
+        - slug
+        - title
+        - excerpt
+        - coverObjectKey
+        - coverUrl
+        - status
+        - tags
+        - publishedAt
+        - createdAt
+        - updatedAt
+        - bodyMd
+        - related
     CategoryResponse:
       type: object
-      required: [data, meta]
       properties:
-        data: { $ref: '#/components/schemas/Category' }
-        meta: { $ref: '#/components/schemas/Meta' }
-    CategoryCollectionResponse:
-      type: object
-      required: [data, meta]
-      properties:
-        data:
-          type: array
-          items: { $ref: '#/components/schemas/Category' }
-        meta: { $ref: '#/components/schemas/Meta' }
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: object
+          nullable: true
+        sortOrder:
+          type: number
+      required:
+        - id
+        - name
+        - slug
+        - description
+        - sortOrder
     TagResponse:
       type: object
-      required: [data, meta]
       properties:
-        data: { $ref: '#/components/schemas/Tag' }
-        meta: { $ref: '#/components/schemas/Meta' }
-    TagCollectionResponse:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+    NewsletterSubscriptionResponse:
       type: object
-      required: [data, meta]
       properties:
-        data:
+        email:
+          type: string
+        status:
+          type: string
+      required:
+        - email
+        - status
+    AuditLogEntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        actorUserId:
+          type: object
+          nullable: true
+        actorRoles:
           type: array
-          items: { $ref: '#/components/schemas/Tag' }
-        meta: { $ref: '#/components/schemas/Meta' }
-    NewsletterResponse:
+          items:
+            type: string
+        action:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          type: object
+          nullable: true
+        requestId:
+          type: object
+          nullable: true
+        ipHash:
+          type: object
+          nullable: true
+        diff:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - actorUserId
+        - action
+        - entityType
+        - entityId
+        - createdAt
+    PaginationMetaResponse:
       type: object
-      required: [data, meta]
       properties:
-        data: { $ref: '#/components/schemas/NewsletterSubscription' }
-        meta: { $ref: '#/components/schemas/Meta' }
-    ApiResponse:
+        limit:
+          type: number
+        cursor:
+          type: object
+          nullable: true
+        hasMore:
+          type: boolean
+        total:
+          type: number
+    ResponseMetaResponse:
       type: object
-      required: [data, meta]
       properties:
-        data: {}
-        meta: { $ref: '#/components/schemas/Meta' }
-    CollectionResponse:
+        requestId:
+          type: string
+        timestamp:
+          type: string
+        pagination:
+          $ref: "#/components/schemas/PaginationMetaResponse"
+      required:
+        - requestId
+        - timestamp
+    ErrorDetailResponse:
       type: object
-      required: [data, meta]
       properties:
-        data: { type: array, items: {} }
-        meta:
-          allOf:
-            - $ref: '#/components/schemas/Meta'
-            - type: object
-              properties:
-                pagination: { $ref: '#/components/schemas/PaginationMeta' }
-    ErrorBody:
+        field:
+          type: string
+        issue:
+          type: string
+      required:
+        - issue
+    ErrorBodyResponse:
       type: object
-      required: [code, message, requestId]
       properties:
-        code: { type: string }
-        message: { type: string }
-        requestId: { type: string }
-    ErrorResponse:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErrorDetailResponse"
+        requestId:
+          type: string
+      required:
+        - code
+        - message
+        - requestId
+    ErrorEnvelopeResponse:
       type: object
-      required: [error]
       properties:
-        error: { $ref: '#/components/schemas/ErrorBody' }
-  responses:
-    BadRequest:
-      description: VALIDATION_FAILED
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
-    Unauthorized:
-      description: TOKEN_EXPIRED
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
-    Forbidden:
-      description: STAFF_ONLY
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
-    NotFound:
-      description: RESOURCE_NOT_FOUND
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
-    RateLimited:
-      description: RATE_LIMITED
-      headers:
-        Retry-After: { schema: { type: integer } }
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
+        error:
+          $ref: "#/components/schemas/ErrorBodyResponse"
+      required:
+        - error

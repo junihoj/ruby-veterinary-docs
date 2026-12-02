@@ -1,7 +1,12 @@
-openapi: 3.1.0
+openapi: 3.0.3
+x-status: planned
 info:
-  title: ruby-veterinary Operations API
-  description: Admin alert dashboard and shared WhatsApp inbox (staff only).
+  title: ruby-veterinary Operations API (planned)
+  description: |
+    Planned admin alert dashboard and shared inbox contract. This file is
+    intentionally outside the live contract: it is not generated from the
+    NestJS controllers, is excluded from `openapi.json`, and must not be used
+    to generate clients until the M10 operations endpoints are implemented.
   version: 1.0.0
 servers:
   - url: https://api.ruby-veterinary.example.com/api/v1

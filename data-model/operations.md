@@ -42,6 +42,8 @@ It does **not** own business objects. Orders, prescriptions, articles, and produ
 | Audit | `audit_log` | Append-only |
 | Dashboard | `dashboard_preferences` | Per-user UI state |
 | Idempotency | `idempotency_keys` | Replay + dedupe store |
+| Outbox | `outbox_events` | Transactional integration-event queue |
+| Consumer dedupe | `event_consumptions` | Per-handler event-id guard |
 
 ---
 
@@ -117,6 +119,62 @@ Replay store behind the `Idempotency-Key` contract (`../api-specification.md`
 - Replay requires `request_hash` to match; a conflicting body under the same key returns `409 IDEMPOTENCY_CONFLICT`
 - Webhook scopes acknowledge duplicate event ids without re-running side effects
 - Rows never contain card data, tokens, or credentials
+
+## outbox_events
+
+Transactional outbox for cross-context integration events (M8). A business
+write and its event row commit in the same transaction; a dispatcher claims
+pending rows with `FOR UPDATE SKIP LOCKED` and delivers them at least once.
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; also the integration event id |
+| event_name | text | no | Past-tense event name, e.g. `ArticlePublished` |
+| aggregate_type | text | no | Producing aggregate type; falls back to the event name when the event does not declare one |
+| aggregate_id | text | yes | Prefixed or raw aggregate id; derived from event metadata or a known payload id |
+| payload | jsonb | no | Event payload snapshot |
+| occurred_at | timestamptz | no | Domain occurrence time |
+| available_at | timestamptz | no | Next delivery attempt, or claim-lease expiry while `processing` |
+| status | text | no | `pending` \| `processing` \| `processed` \| `dead` |
+| attempts | integer | no | Delivery attempts so far |
+| last_error | text | yes | Last handler failure |
+| processed_at | timestamptz | yes | Successful delivery time |
+| created_at | timestamptz | no | |
+
+**Indexes**
+
+- `ix_outbox_status_available` on `(status, available_at)`
+- `ix_outbox_event_time` on `(event_name, occurred_at)`
+- `ix_outbox_aggregate` on `(aggregate_type, aggregate_id)`
+
+**Invariants**
+
+- Events are never written directly outside a business transaction
+- Delivery is at least once; failures back off exponentially and stop at `dead`
+- A consumer never relies on exactly-once delivery; it dedupes by event id
+
+## event_consumptions
+
+Per-handler dedupe guard (M8). The handler runs first and the row is inserted
+after success, so a crash may re-run a handler; handlers must remain
+database-idempotent.
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK |
+| event_id | uuid | no | References `outbox_events.id` by id |
+| consumer | text | no | Handler identity, e.g. class name |
+| created_at | timestamptz | no | |
+
+**Indexes**
+
+- `uq_event_consumption` unique on `(event_id, consumer)`
+- `ix_event_consumption_consumer` on `(consumer, created_at)`
+
+**Invariants**
+
+- A duplicate `(event_id, consumer)` is treated as already delivered
+- The guard is per consumer, so two handlers may each process the same event once
 
 ## dashboard_snapshots (deferred)
 
