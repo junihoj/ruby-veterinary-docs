@@ -113,7 +113,7 @@ Every service runs in Docker Compose with:
 | Inbound from internet | 80/443 to nginx (Cloudflare origin), SSH (22) restricted by firewall/allowlist |
 | Origin pull | Cloudflare proxies to the VPS; origin certificate installed on nginx; "Always Use HTTPS" at the edge |
 | Internal | API-to-Postgres and API-to-SeaweedFS traffic never leaves the Docker network |
-| Outbound | API reaches payment gateway, messaging providers (Telegram), and email provider over HTTPS only |
+| Outbound | API reaches payment gateway and Telegram over HTTPS, and the transactional email provider over SMTPS/SMTP with TLS |
 
 # CI/CD Pipeline
 
@@ -153,6 +153,7 @@ The emergency path (static contact pages served from cache) must survive a deplo
 | Resource pressure | CPU/RAM/disk usage; disk > 80% warns | Email + dashboard |
 | TLS expiry | Certificate validity probe | Email 14/7/1 days before |
 | Application errors | Structured logs with `requestId`, aggregated per service | Error-rate threshold |
+| Email delivery | Readiness `email.smtpStatus`, `notification_dead_total`, and dead-delivery growth | Alert on `degraded` or any new dead delivery |
 | Backups | Job success + backup age (RPO breach warning) | Email |
 
 Logs are written to files with rotation (`max-size`, `max-file`) so the disk cannot be exhausted by a noisy service.

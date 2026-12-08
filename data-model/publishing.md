@@ -4,7 +4,7 @@
 >
 > **Document:** Publishing Data Model
 >
-> **Version:** 1.1.0
+> **Version:** 1.2.0
 >
 > **Status:** Living Document
 >
@@ -168,7 +168,7 @@ It does **not** own staff profile records (Clinic Content) or email delivery mec
 |-----------|------|------|-------|
 | id | uuid | no | PK |
 | email | citext | no | Unique |
-| status | text | no | `pending` \| `active` \| `unsubscribed` |
+| status | text | no | `pending` \| `confirmed` \| `unsubscribed` (legacy `active` rows migrate to `confirmed`) |
 | consented_at | timestamptz | no | Double opt-in timestamp |
 | confirmed_at | timestamptz | yes | |
 | source | text | yes | e.g. `footer`, `article` |
@@ -180,8 +180,10 @@ It does **not** own staff profile records (Clinic Content) or email delivery mec
 
 **Invariants**
 
-- Subscribe endpoint is rate-limited; duplicates return success without new rows (idempotent UX)
-- Unsubscribe is one-click and immediate; suppressions are honoured by the delivery adapter
+- Subscribe endpoint is rate-limited; duplicates return a neutral success without leaking subscriber state
+- A pending subscriber becomes `confirmed` only after the signed confirmation token is accepted
+- Unsubscribe is one-click (GET and RFC 8058 POST) and immediate; the Notifications suppression list is upserted unconditionally
+- Confirmation and unsubscribe tokens are HMAC-signed, single-purpose, expiring, and bound to the address and consent timestamp
 
 ---
 
@@ -215,13 +217,38 @@ projection rules:
   `media_assets` registration and body-image alt-text enforcement are deferred
   with the CMS body editor.
 - Newsletter capture is subscribe-only: rows land `pending` with `consented_at`
-  set, duplicates return `201` without a new row, and an `unsubscribed` address
-  returns to `pending`. Confirmation and unsubscribe email are deferred until
-  Notifications/SMTP lands.
+  set, duplicates return a neutral `201` without revealing state, and an
+  `unsubscribed` address returns to `pending`. Confirmation and unsubscribe
+  email are implemented in M9.
 - No schema migration was required; all publishing tables already existed. The
   integration events (`ArticlePublished`, `ArticleUnpublished`,
   `NewsletterSubscribed`) are the audit trail for M7; no generic
   `operations.audit_log` rows are written.
+
+---
+
+# M9 Implementation Notes
+
+- `POST /newsletter/subscribe` creates or refreshes a `pending` row and raises
+  `NewsletterSubscriptionRequested` with subscriber id, email, source,
+  confirmation URL, unsubscribe URL, and consent version.
+- The confirmation and unsubscribe links carry HMAC tokens over purpose,
+  subscriber id, address, consent timestamp, and expiry. A token for one
+  purpose or address is rejected for another.
+- `GET /newsletter/confirm` verifies the token, moves `pending` → `confirmed`,
+  and redirects to `NEWSLETTER_CONFIRM_REDIRECT_URL`. Invalid, expired, or
+  tampered tokens redirect neutrally without exposing subscriber state.
+- `NewsletterSubscribed` is emitted only on a real `pending` → `confirmed`
+  transition; repeat confirmations do not re-send welcome mail.
+- Unsubscribe works through the signed GET link and RFC 8058 one-click
+  `POST /newsletter/unsubscribe` with `List-Unsubscribe` and
+  `List-Unsubscribe-Post` headers. The Notifications marketing suppression is
+  upserted even when the subscriber row was already `unsubscribed`.
+- Newsletter confirmation mail is transactional and bypasses marketing
+  suppression; the welcome mail and future campaigns are marketing and honour
+  it.
+- Admin subscriber listing with filters, counts, and CSV export is deferred to
+  M14.
 
 ---
 
@@ -230,7 +257,7 @@ projection rules:
 | Direction | Reference |
 |-----------|-----------|
 | → Clinic Content | `author_profile_id` → staff profile; read-only |
-| → Notifications | `ArticlePublished` and subscribe confirmations consume via events |
+| → Notifications | `NewsletterSubscriptionRequested` and `NewsletterSubscribed` drive email; Notifications owns suppression |
 | → Operations | Staff back office writes through this context only |
 
 ---
@@ -242,6 +269,7 @@ projection rules:
 | `../domain-model.md` | Publishing domain |
 | `../domain-events.md` | `ArticlePublished` and related events |
 | `../api-specification.md` | Publishing API endpoints |
+| `../runbooks/email-notifications.md` | Newsletter confirmation, unsubscribe, and suppression operations |
 | `../prd.md` | Blog/CMS and newsletter requirements |
 
 ---
@@ -251,7 +279,9 @@ projection rules:
 - Draft articles are invisible to public and CDN until published
 - Publishing is idempotent under staff retries and raises exactly one `ArticlePublished`
 - Every image in an article body has stored alt text
-- Newsletter consent state is explicit; unsubscribed addresses never receive dispatch
+- Newsletter consent state is explicit; only `confirmed` addresses receive welcome/campaign mail
+- Confirmation and unsubscribe tokens are single-purpose, expiring, and tamper-evident
+- Unsubscribed addresses are suppressed immediately, while a requested confirmation mail may still be delivered
 
 ---
 

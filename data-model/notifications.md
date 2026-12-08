@@ -18,7 +18,7 @@
 
 # Purpose
 
-Defines the tables behind the delivery layer: notifications raised by any context, delivery channels and attempts, and alert subscriptions for the admin dashboard. Notifications is a leaf schema — nothing depends on its availability for core flows.
+Defines the tables behind the delivery layer: durable email deliveries with retry state, marketing suppressions, and the legacy notification/alert tables retained for compatibility. Notifications is a leaf schema — nothing depends on its availability for core flows.
 
 ---
 
@@ -26,9 +26,11 @@ Defines the tables behind the delivery layer: notifications raised by any contex
 
 The Notifications context owns:
 
-- Notification rows (what was meant to be told to whom)
-- Delivery attempts across channels (email, WhatsApp template, in-app)
-- Alert subscriptions for staff (form submissions, bot escalations)
+- Durable email delivery rows, attempts, leases, and retry state (M9)
+- Marketing suppression addresses (M9)
+- Rendering and transport of transactional and marketing email
+- Legacy notification rows and alert subscriptions retained from the original model
+- Form-alert routing state created through Care Coordination
 
 It does **not** own the business objects it reports on (orders, prescriptions, submissions). Templates reference those objects by id and type.
 
@@ -38,13 +40,67 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 
 | Aggregate | Root | Notes |
 |-----------|------|-------|
-| Notification | `notifications` | One intent; attempts are children |
+| NotificationDelivery | `deliveries` | One rendered email intent; retry state and provider proof move with it (M9) |
+| Suppression | `suppressions` | One marketing-suppressed address (M9) |
+| Notification | `notifications` | Legacy intent row; retained unchanged |
 
 ---
 
 # Entities
 
-## notifications
+## deliveries
+
+M9's durable email delivery record. The row is created before any transport call and is the admin/ops source of truth.
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `dlv_…` |
+| template_id | text | no | Registry id, e.g. `newsletter-confirm` |
+| to_address | citext | no | Lower-cased recipient |
+| subject | text | no | Rendered subject at enqueue time |
+| status | text | no | `queued` \| `sending` \| `failed` \| `sent` \| `dead` \| `suppressed` |
+| attempts | integer | no | Incremented atomically on claim |
+| next_attempt_at | timestamptz | no | Due time; also carries the worker lease while `sending` |
+| provider_message_id | text | yes | Nodemailer message id after a successful send |
+| last_error | text | yes | Last transport/render/suppression reason, truncated |
+| correlation_type | text | yes | e.g. `form_submission_alert` |
+| correlation_id | text | yes | Owning business id or alert row id |
+| event_id | uuid | yes | Event or alert id used for idempotency; nullable for direct sends |
+| context_json | jsonb | yes | Internal render context used by admin retry |
+| created_at | timestamptz | no | |
+| sent_at | timestamptz | yes | Set only after transport success |
+
+**Indexes**
+
+- `uq_notification_deliveries_event` unique on `(event_id, template_id, to_address)`
+- `ix_notification_deliveries_due` on `(status, next_attempt_at)`
+- `ix_notification_deliveries_template` on `(template_id, created_at desc)`
+- `ix_notification_deliveries_correlation` on `(correlation_type, correlation_id)`
+
+**Invariants**
+
+- A row is created before the adapter is called; `queued` never means delivered
+- Only a transport success sets `sent`, `provider_message_id`, and `sent_at`
+- Retries are bounded; a terminal failure becomes `dead` and raises `AlertRaised`
+- Marketing suppression is rechecked by the worker before sending
+- Admin retry resets attempts and re-renders from `context_json`
+- Render failures persist a terminal `failed` row rather than throwing before persistence
+
+## suppressions
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| address | citext | no | PK; lower-cased address |
+| reason | text | no | e.g. `newsletter_unsubscribe` |
+| created_at | timestamptz | no | |
+
+**Invariants**
+
+- Suppression applies to marketing mail only
+- Transactional mail (for example a requested newsletter confirmation) bypasses it
+- Unsubscribe upserts the suppression even when the subscriber row is already `unsubscribed`
+
+## notifications (legacy)
 
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
@@ -75,7 +131,11 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 - `critical` priority alerts always attempt at least dashboard + one external channel
 - Suppression (newsletter unsubscribe) sets `suppressed` and does not retry
 
-## delivery_channels
+> **Legacy:** The three tables below predate M9 and are retained unchanged. New
+> email work uses `deliveries` and `suppressions`; the legacy tables remain
+> documented until a later cleanup migration.
+
+## delivery_channels (legacy)
 
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
@@ -89,7 +149,7 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 
 - Secrets (SMTP creds, API tokens) live in the VPS environment, never in `config_json`
 
-## delivery_attempts
+## delivery_attempts (legacy)
 
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
@@ -113,7 +173,7 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 - Retry policy is bounded; permanent failures surface in the admin alert dashboard
 - Provider webhook status callbacks update attempts by `provider_ref`
 
-## alert_subscriptions
+## alert_subscriptions (legacy)
 
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
@@ -130,12 +190,41 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 
 ---
 
+# M9 Implementation Notes
+
+- Email transport is Nodemailer behind `EmailPort`; production boot requires
+  `EMAIL_TRANSPORT=smtp`, a host, from address, and SMTP credentials. Console
+  and JSON transports are development/test only.
+- Templates are strict Handlebars with layouts, partials, HTML escaping,
+  required-context validation, CSS inlining, and per-template snapshots. All 32
+  templates exist; only the flows whose source events exist are wired.
+- Delivery work is queued through pg-boss (`notification.deliver`) and claimed
+  with a `sending` lease stored in `next_attempt_at`. When jobs are disabled in
+  tests the same processing path runs inline.
+- Backoff is exponential with jitter, capped by `EMAIL_RETRY_MAX_MS`. A
+  delivery becomes `dead` at `EMAIL_MAX_ATTEMPTS`.
+- Dead deliveries publish `NotificationDelivered` with status `dead` and a
+  durable `AlertRaised`; M10 owns the operations dashboard.
+- Form alerts create one dashboard row and one queued email row per resolved
+  staff recipient. Care Coordination flips an email row to `delivered` only
+  after `NotificationDelivered` with status `sent`.
+- Staff recipient precedence is `STAFF_ALERT_RECIPIENTS`, then active staff with
+  `ops:read`, then legacy `FORM_ALERT_EMAIL` outside production.
+- SMTP readiness is reported as `ok`, `degraded`, or `disabled` and never makes
+  the API unready.
+- Admin delivery list and retry endpoints require `ops:read`; retry is audited.
+
+---
+
 # Cross-Context References
 
 | Direction | Reference |
 |-----------|-----------|
 | ← All contexts | Raise notifications via events; never call Notifications inside a critical transaction |
-| → Operations | Dashboard consumes notification/alert stream for the admin alert view |
+| ← Care Coordination | Creates one dashboard alert plus queued email alert rows per staff recipient |
+| ← Publishing | `NewsletterSubscriptionRequested` and `NewsletterSubscribed` drive confirmation and welcome mail |
+| → Operations | `AlertRaised` and `NotificationDelivered` feed the future M10 operations dashboard |
+| → Care Coordination | `NotificationDelivered` with status `sent` is the only proof that flips an email alert row |
 
 ---
 
@@ -144,8 +233,9 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 | Document | Relationship |
 |----------|-------------|
 | `../domain-model.md` | Notifications domain |
-| `../domain-events.md` | `AlertRaised` and event subscribers |
-| `../api-specification.md` | Admin alerts API |
+| `../domain-events.md` | `NotificationDelivered`, `AlertRaised`, and event subscribers |
+| `../api-specification.md` | Admin delivery list/retry API |
+| `../runbooks/email-notifications.md` | SMTP, Mailpit, template, retry, and newsletter operations |
 | `../engineering-guidelines.md` | Outbound adapter patterns |
 
 ---
@@ -153,9 +243,12 @@ It does **not** own the business objects it reports on (orders, prescriptions, s
 # Acceptance Criteria
 
 - Owner notifications and staff alerts are distinguishable by `audience`
-- Failed deliveries raise dashboard alerts without failing the originating user request
-- Newsletter suppression is immediate
-- No secrets appear in notification or attempt rows
+- A queued delivery never claims success; only transport success sets `sent`
+- Failed deliveries raise alerts without failing the originating user request
+- Newsletter suppression is immediate and applies to marketing mail only
+- Newsletter confirm/unsubscribe tokens are single-purpose, signed, expiring, and rejected when tampered
+- No secrets appear in delivery, suppression, or alert rows
+- Admin retry is bounded, audited, and idempotent for already-terminal rows
 
 ---
 

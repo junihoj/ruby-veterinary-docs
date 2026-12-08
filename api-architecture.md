@@ -76,7 +76,7 @@ ruby-veterinary-api/
 └── test/                           # e2e (jest + supertest)
 ```
 
-Module folder names match `bounded-context.md`; the PostgreSQL schema each owns matches `strategic-architecture/04-ownership-matrix.md`. Development infrastructure (PostgreSQL 16 + SeaweedFS) is not part of the API tree — it lives in the parent repository at `ruby-veterinary-service/infrastructure/`.
+Module folder names match `bounded-context.md`; the PostgreSQL schema each owns matches `strategic-architecture/04-ownership-matrix.md`. Development infrastructure (PostgreSQL 16 + SeaweedFS + Mailpit) is not part of the API tree — it lives in the parent repository at `ruby-veterinary-service/infrastructure/`.
 
 ---
 
@@ -236,11 +236,11 @@ Wiring: consumer module binds `{ provide: X_FACADE_PORT, useClass: XFacadeInProc
 |------|----------|-------|
 | `PaymentGatewayPort` | stripe/paystack-class adapter + router | ADR-0007; no card data; idempotent webhooks |
 | `MessagingProviderPort` | Telegram (first); WhatsApp (future) adapter | ADR-0017; forum topics, staff bridging, signature verification |
-| `EmailPort` | transactional provider adapter | ADR-0013; failures alert, never fail requests |
+| `EmailPort` | Nodemailer SMTP adapter (Notifications-owned) | ADR-0013; strict templates, queued retries, failures alert and never fail requests |
 | `ObjectStoragePort` | SeaweedFS S3 adapter | ADR-0016 (supersedes ADR-0009); signed direct uploads, no file bytes through API |
 | `IntegrationEventPublisher` | in-process adapter over `EventBus` | shared kernel port |
 
-External-system ports are **owned where they are used** (e.g. `PaymentGatewayPort` in commerce) unless genuinely shared (`IntegrationEventPublisher`).
+External-system ports are **owned where they are used** (e.g. `PaymentGatewayPort` in commerce, `EmailPort` in notifications) unless genuinely shared (`IntegrationEventPublisher`).
 
 ---
 
@@ -325,7 +325,7 @@ Linter violations of 1, 5, and 6 fail CI.
 | **2 — Public reads** | Identity (register/login/refresh/logout/me, JWT, Argon2id, roles) + Clinic Content (clinic, services, staff, hours reads) | Auth e2e green; public reads cacheable, no session required |
 | **3a — Money path (core)** | Commerce catalog (all 7 product-type shapes: reads + admin CRUD), cart/quote/checkout for simple/variable/grouped/external/virtual, payments port + mock adapter, orders (ship/pickup), idempotency store; Rx items blocked at cart (`422 PRESCRIPTION_PENDING`) until Phase 5 | Store transacts end-to-end for general products; checkout idempotency e2e green; OpenAPI diff clean |
 | **3b — Money path (composite & digital)** | Composite cart lines (slots, fixed/sum pricing, component stock), downloadable purchases (SeaweedFS signed URLs, digital fulfilment, grants on payment capture), subscriptions | Composite + digital e2e green |
-| **4 — Care path** | Care Coordination (appointment requests, intake, signed uploads) + Client & Patient Records (clients, pets) + `EmailPort` for form routing | Intake upload flow; pet claim reachable from commerce |
+| **4 — Care path** | Care Coordination (appointment requests, intake, signed uploads) + Client & Patient Records (clients, pets); form alerts route through Notifications | Intake upload flow; pet claim reachable from commerce |
 | **5 — Pharmacy** | Pharmacy Authorisation (queue, decisions, audit, patient association); **lifts the 3a Rx block**; Rx orders release to `paid` | Rx guardrail e2e green; no path moves Rx orders to `paid` without Pharmacy events |
 | **6a — Hybrid Messaging + AI** | Care Messaging (web chat widget, Socket.IO gateway, RAG AI bot, emergency/private-data classifiers, per-session seq, rate limits, daily spend caps), AI Assistant (`ai_kb` pgvector schema with least-privilege role, LLM + embedding ports (OpenAI first), admin document ingestion with PII scan + human approval, in-process embedding worker) | Widget streams live; safety classifiers prevent LLM calls for emergency/private-data; `seq` replay after reconnect; ingestion idempotent; OpenAPI diff clean |
 | **6b — Telegram Handoff** | Telegram provider adapter behind `MessagingProviderPort` (forum topics, staff bridging, /claim /close /note commands), webhook controller (`update_id` dedupe, `X-Telegram-Bot-Api-Secret-Token` validation), handoff session 24 h replay window | Telegram reply reaches web chat within 5 s; reconnect replays handoff messages; expired frame after 24 h |

@@ -95,7 +95,7 @@
             }
           }
         },
-        "summary": "Readiness probe (database, storage, AI knowledge base)",
+        "summary": "Readiness probe (database, storage, AI knowledge base, email)",
         "tags": [
           "Health"
         ],
@@ -2060,7 +2060,7 @@
         },
         "responses": {
           "201": {
-            "description": "Subscription recorded (pending or existing active).",
+            "description": "Subscription recorded as pending or already confirmed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2112,7 +2112,169 @@
             }
           }
         },
-        "summary": "Newsletter email capture (rate limited, idempotent UX)",
+        "summary": "Newsletter email capture (rate limited, double opt-in)",
+        "tags": [
+          "Publishing"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
+    "/newsletter/confirm": {
+      "get": {
+        "operationId": "confirmNewsletterRedirect",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Redirect with status=confirmed or status=invalid."
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm a newsletter subscription and redirect to the frontend",
+        "tags": [
+          "Publishing"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      },
+      "post": {
+        "operationId": "confirmNewsletter",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmNewsletterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Subscription confirmed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NewsletterSubscriptionResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirm a newsletter subscription with a signed token",
+        "tags": [
+          "Publishing"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
+    "/newsletter/unsubscribe": {
+      "get": {
+        "operationId": "unsubscribeNewsletterRedirect",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Neutral redirect to the frontend."
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Unsubscribe from newsletter email and redirect to the frontend",
+        "tags": [
+          "Publishing"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      },
+      "post": {
+        "operationId": "unsubscribeNewsletter",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Neutral unsubscribe response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NewsletterActionResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Unsubscribe from newsletter email (RFC 8058 one-click aware)",
         "tags": [
           "Publishing"
         ],
@@ -7999,6 +8161,255 @@
         "x-required-permissions": []
       }
     },
+    "/admin/notifications/deliveries": {
+      "get": {
+        "operationId": "listNotificationDeliveries",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Delivery status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "template",
+            "required": false,
+            "in": "query",
+            "description": "Template id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "correlationType",
+            "required": false,
+            "in": "query",
+            "description": "Correlation type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "correlationId",
+            "required": false,
+            "in": "query",
+            "description": "Correlation id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "description": "ISO date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "description": "ISO date",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1–100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "dlv_… cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery page, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationDeliveryResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "List email delivery attempts with filters and cursor pagination",
+        "tags": [
+          "Notifications"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
+    },
+    "/admin/notifications/deliveries/{id}/retry": {
+      "post": {
+        "operationId": "retryNotificationDelivery",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery re-queued or already terminal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NotificationDeliveryResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED — invalid id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Reset and re-enqueue a failed, dead, or suppressed delivery",
+        "tags": [
+          "Notifications"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
+    },
     "/admin/audit-log": {
       "get": {
         "operationId": "listAuditLog",
@@ -8226,6 +8637,10 @@
       "description": "Articles, taxonomy, and newsletter"
     },
     {
+      "name": "Notifications",
+      "description": "Email delivery visibility and retry"
+    },
+    {
       "name": "Webhooks",
       "description": "Inbound provider callbacks"
     },
@@ -8321,6 +8736,10 @@
         "properties": {}
       },
       "SubscribeNewsletterDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ConfirmNewsletterDto": {
         "type": "object",
         "properties": {}
       },
@@ -8438,6 +8857,53 @@
           "status"
         ]
       },
+      "HealthEmailCheckResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "up"
+            ]
+          },
+          "smtpStatus": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "disabled"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "smtpStatus",
+          "configured"
+        ]
+      },
+      "HealthReadyInfoResponse": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "object"
+          },
+          "storage": {
+            "type": "object"
+          },
+          "aiKb": {
+            "type": "object"
+          },
+          "email": {
+            "$ref": "#/components/schemas/HealthEmailCheckResponse"
+          }
+        }
+      },
       "HealthReadyResponse": {
         "type": "object",
         "properties": {
@@ -8450,7 +8916,7 @@
             ]
           },
           "info": {
-            "type": "object"
+            "$ref": "#/components/schemas/HealthReadyInfoResponse"
           },
           "error": {
             "type": "object"
@@ -11429,6 +11895,97 @@
         "required": [
           "email",
           "status"
+        ]
+      },
+      "NewsletterActionResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unsubscribed"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "NotificationDeliveryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "toAddress": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sending",
+              "failed",
+              "sent",
+              "dead",
+              "suppressed"
+            ]
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "nextAttemptAt": {
+            "type": "string"
+          },
+          "providerMessageId": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastError": {
+            "type": "object",
+            "nullable": true
+          },
+          "correlationType": {
+            "type": "object",
+            "nullable": true
+          },
+          "correlationId": {
+            "type": "object",
+            "nullable": true
+          },
+          "eventId": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "templateId",
+          "toAddress",
+          "subject",
+          "status",
+          "attempts",
+          "nextAttemptAt",
+          "providerMessageId",
+          "lastError",
+          "correlationType",
+          "correlationId",
+          "eventId",
+          "createdAt",
+          "sentAt"
         ]
       },
       "AuditLogEntryResponse": {

@@ -183,7 +183,11 @@ The one-current-primary-vet-per-pet partial unique index is the pharmacy guardra
 | `GET` | `/api/v1/admin/articles/:id` | Staff (`content:write`) | Staff detail including drafts and archives |
 | `GET` | `/api/v1/categories`, `/api/v1/tags` | Public | Taxonomy lists |
 | `POST`/`PATCH` | `/api/v1/categories`, `/api/v1/tags` | Staff (`content:write`) | Taxonomy maintenance |
-| `POST` | `/api/v1/newsletter/subscribe` | Public | Email capture (rate limited) |
+| `POST` | `/api/v1/newsletter/subscribe` | Public | Start double opt-in; always neutral (rate limited) |
+| `GET` | `/api/v1/newsletter/confirm` | Public | Verify signed token, confirm pending subscriber, `302` redirect |
+| `POST` | `/api/v1/newsletter/confirm` | Public | Confirm with a signed token from the body or query; returns JSON |
+| `GET` | `/api/v1/newsletter/unsubscribe` | Public | Verify signed token, unsubscribe, `302` redirect |
+| `POST` | `/api/v1/newsletter/unsubscribe` | Public | RFC 8058 one-click unsubscribe; token from the signed URL query |
 
 `content:write` is granted to `practice_manager`, `veterinarian`, and `vet_technician`. Public article, detail, category, and tag reads send `Cache-Control: public, max-age=60`; staff article reads and all writes send `no-store`.
 
@@ -191,7 +195,7 @@ Articles are authored by a staff profile: an optional `authorProfileId` must ref
 
 Publishing is idempotent: `published_at` is set on the first publish and never moves, and a repeated publish raises no second event. `PATCH` with `status: published` uses the same publish path; moving a published article to `draft` or `archived` raises `ArticleUnpublished`. Slugs remain editable after publish; automatic redirects are not implemented and are tracked as an operational gap until the web front end owns redirects.
 
-Newsletter capture is subscribe-only in M7: new and reactivated addresses are stored `pending` with `consented_at` set, duplicate submissions return `201` without a new row, and unsubscribed addresses return to `pending`. Confirmation and unsubscribe email are deferred until Notifications ships SMTP delivery.
+Newsletter capture is double opt-in (M9): new and reactivated addresses are stored `pending` with `consented_at` set and receive a signed confirmation link. Duplicate submissions return a neutral `201` without revealing subscriber state; unsubscribed addresses return to `pending` and must confirm again. Confirmation moves `pending` → `confirmed` and raises `NewsletterSubscribed` only on the real transition. Confirmation and unsubscribe links are single-purpose, HMAC-signed, expiring, and rejected when tampered or used for the wrong purpose; GET links redirect to the configured front-end pages, including neutral redirects for invalid tokens. Unsubscribe also supports RFC 8058 one-click POST with `List-Unsubscribe` headers and immediately upserts the Notifications marketing suppression. Admin subscriber listing and CSV export are deferred to M14.
 
 ## Catalog & Commerce API
 
@@ -346,6 +350,8 @@ Signature: the `X-Provider-Signature` header carries the hex HMAC-SHA256 of the 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | `GET` | `/api/v1/admin/alerts` | Staff (`ops:read`) | Form submissions and bot escalations |
+| `GET` | `/api/v1/admin/notifications/deliveries` | Staff (`ops:read`) | Durable email deliveries; filter by status, template, correlation, and date; cursor paginated |
+| `POST` | `/api/v1/admin/notifications/deliveries/:id/retry` | Staff (`ops:read`) | Audited retry; re-renders stored context; no-op for `sent` rows |
 | `GET` | `/api/v1/admin/inbox/conversations` | Staff (`ops:inbox`) | Shared inbox state, concurrent agents supported |
 | `POST` | `/api/v1/admin/inbox/conversations/:id/claim` | Staff (`ops:inbox`) | Accept handover |
 | `POST` | `/api/v1/admin/inbox/conversations/:id/messages` | Staff (`ops:inbox`) | Agent reply |
@@ -355,6 +361,14 @@ Every successful or failed staff write is recorded in `operations.audit_log`
 with the actor, role snapshot, action, entity, request id, salted IP hash, and a
 redacted result snapshot. Request bodies and credentials are never stored. The
 pharmacy `rx_audit_log` remains the clinical decision trail and is not replaced.
+
+Email delivery status is truthful: a row starts `queued` and only becomes `sent`
+after Nodemailer returns a message id. Transport failures retry with exponential
+backoff and jitter up to `EMAIL_MAX_ATTEMPTS`, then become `dead` and raise
+`AlertRaised`. Marketing suppressions become `suppressed`; transactional mail
+(for example a requested newsletter confirmation) bypasses the suppression list.
+Readiness reports the email check as `ok`, `degraded`, or `disabled`, but an SMTP
+outage never makes the API unready.
 
 `GET /api/v1/metrics` is a Prometheus scrape endpoint outside the JSON
 contract. It is disabled by `METRICS_ENABLED=false`; when `METRICS_TOKEN` is set

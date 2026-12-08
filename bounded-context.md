@@ -142,7 +142,7 @@ The deepest chain is Commerce -> Pharmacy Authorisation -> Client & Patient Reco
 | Commerce | products, variants, composite slots, grouped members, download files, carts, orders, payments, subscriptions | prescription decisions, pet records |
 | Pharmacy Authorisation | prescription requests, decisions, audit trail | order state (emits events instead) |
 | Care Messaging | conversations, bot rules, menus, handover, schedules | appointment records (emits events) |
-| Notifications | notifications, delivery attempts, alert subscriptions | business objects it only reports on |
+| Notifications | durable email deliveries, retry/lease state, suppressions, legacy notification tables | business objects it only reports on |
 | Operations | audit log, dashboard preferences | everything else (reads through interfaces) |
 
 ---

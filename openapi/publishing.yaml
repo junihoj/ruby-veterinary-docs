@@ -737,7 +737,7 @@ paths:
               $ref: "#/components/schemas/SubscribeNewsletterDto"
       responses:
         "201":
-          description: Subscription recorded (pending or existing active).
+          description: Subscription recorded as pending or already confirmed.
           content:
             application/json:
               schema:
@@ -768,7 +768,113 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelopeResponse"
-      summary: Newsletter email capture (rate limited, idempotent UX)
+      summary: Newsletter email capture (rate limited, double opt-in)
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
+  /newsletter/confirm:
+    get:
+      operationId: confirmNewsletterRedirect
+      parameters: []
+      responses:
+        "302":
+          description: Redirect with status=confirmed or status=invalid.
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Confirm a newsletter subscription and redirect to the frontend
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
+    post:
+      operationId: confirmNewsletter
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmNewsletterDto"
+      responses:
+        "200":
+          description: Subscription confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/NewsletterSubscriptionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: INVALID_TOKEN.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Confirm a newsletter subscription with a signed token
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
+  /newsletter/unsubscribe:
+    get:
+      operationId: unsubscribeNewsletterRedirect
+      parameters: []
+      responses:
+        "302":
+          description: Neutral redirect to the frontend.
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Unsubscribe from newsletter email and redirect to the frontend
+      tags:
+        - Publishing
+      security: []
+      x-required-permissions: []
+    post:
+      operationId: unsubscribeNewsletter
+      parameters: []
+      responses:
+        "200":
+          description: Neutral unsubscribe response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/NewsletterActionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Unsubscribe from newsletter email (RFC 8058 one-click aware)
       tags:
         - Publishing
       security: []
@@ -849,6 +955,9 @@ components:
       type: object
       properties: {}
     SubscribeNewsletterDto:
+      type: object
+      properties: {}
+    ConfirmNewsletterDto:
       type: object
       properties: {}
     AppointmentRequestCreateDto:
@@ -935,6 +1044,38 @@ components:
             - ok
       required:
         - status
+    HealthEmailCheckResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - up
+        smtpStatus:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - disabled
+        configured:
+          type: boolean
+        message:
+          type: string
+      required:
+        - status
+        - smtpStatus
+        - configured
+    HealthReadyInfoResponse:
+      type: object
+      properties:
+        database:
+          type: object
+        storage:
+          type: object
+        aiKb:
+          type: object
+        email:
+          $ref: "#/components/schemas/HealthEmailCheckResponse"
     HealthReadyResponse:
       type: object
       properties:
@@ -945,7 +1086,7 @@ components:
             - error
             - shutting_down
         info:
-          type: object
+          $ref: "#/components/schemas/HealthReadyInfoResponse"
         error:
           type: object
         details:
@@ -3072,6 +3213,74 @@ components:
       required:
         - email
         - status
+    NewsletterActionResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - unsubscribed
+      required:
+        - status
+    NotificationDeliveryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        templateId:
+          type: string
+        toAddress:
+          type: string
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+            - queued
+            - sending
+            - failed
+            - sent
+            - dead
+            - suppressed
+        attempts:
+          type: number
+        nextAttemptAt:
+          type: string
+        providerMessageId:
+          type: object
+          nullable: true
+        lastError:
+          type: object
+          nullable: true
+        correlationType:
+          type: object
+          nullable: true
+        correlationId:
+          type: object
+          nullable: true
+        eventId:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        sentAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - templateId
+        - toAddress
+        - subject
+        - status
+        - attempts
+        - nextAttemptAt
+        - providerMessageId
+        - lastError
+        - correlationType
+        - correlationId
+        - eventId
+        - createdAt
+        - sentAt
     AuditLogEntryResponse:
       type: object
       properties:

@@ -30,9 +30,10 @@ Machine-readable OpenAPI 3.0.3 definitions for the ruby-veterinary REST API, mir
 | `clinic-content.yaml` | Clinic Content | Hours, contact, services, staff, documents |
 | `intake.yaml` | Care Coordination | Appointment requests, client intake, signed uploads, staff triage & upload review |
 | `client-records.yaml` | Client & Patient Records | Staff CRUD for clients, pets, medical history, primary vets; owner pet list |
-| `publishing.yaml` | Publishing | Articles, taxonomy, newsletter subscribe |
+| `publishing.yaml` | Publishing | Articles, taxonomy, newsletter double opt-in and unsubscribe |
 | `commerce.yaml` | Commerce | Products, cart, checkout, orders, subscriptions |
 | `pharmacy.yaml` | Pharmacy Authorisation | Review queue and decision endpoints |
+| `notifications.yaml` | Notifications | Admin email delivery list and audited retry |
 | `operations.yaml` | Operations | Append-only staff audit trail |
 | `messaging.yaml` | Messaging | Chat sessions (web + mobile), admin AI documents, Telegram webhook |
 | `webhooks.yaml` | Webhooks | Inbound payment webhooks |

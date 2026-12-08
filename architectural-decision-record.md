@@ -240,17 +240,18 @@ Together with `bounded-context.md` (boundaries) and `api-specification.md` (cont
 
 **Status:** Accepted
 
-- **Decision:** All outbound email (form routing, alerts, newsletter) is sent through a dedicated transactional email provider behind a single internal notification interface.
+- **Decision:** All outbound email (form routing, alerts, newsletter) is sent through a dedicated transactional email provider behind the `EmailPort` notification interface. The API uses Nodemailer over the provider's SMTP relay; it is not itself an MTA. Production boot rejects console/JSON/mock transports and requires SMTP host, from address, and credentials.
 
 ### Alternatives Considered
 
 | Option | Why Not |
 |--------|---------|
-| SMTP from the API host | Deliverability and reputation problems; no analytics |
+| SMTP server running on the API host | Deliverability and reputation problems; the API box would own queueing, bounce handling, and abuse controls |
+| Provider SDK embedded throughout modules | Couples business modules to one vendor; the port/adapter seam is lost |
 | Build our own newsletter platform | Out of scope; embed and dispatch are enough |
 
-- **Rationale:** The notification interface is the seam; the provider remains swappable, satisfying graceful degradation if it fails.
-- **Consequences:** Failed deliveries raise alerts and surface in the admin dashboard rather than failing user requests.
+- **Rationale:** The notification interface is the seam; the provider remains swappable, satisfying graceful degradation if it fails. Strict Handlebars templates, durable delivery rows, and pg-boss retries make delivery truth observable.
+- **Consequences:** Failed deliveries retry with backoff and become `dead` with an `AlertRaised`; they never fail the originating user request. Marketing suppressions are enforced by Notifications, while transactional confirmation mail bypasses them. SMTP readiness degrades visibly but does not make the API unready.
 
 ## ADR-0014 - Single VPS with Docker Compose
 

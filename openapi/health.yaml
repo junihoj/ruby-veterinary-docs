@@ -64,7 +64,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelopeResponse"
-      summary: Readiness probe (database, storage, AI knowledge base)
+      summary: Readiness probe (database, storage, AI knowledge base, email)
       tags:
         - Health
       security: []
@@ -145,6 +145,9 @@ components:
       type: object
       properties: {}
     SubscribeNewsletterDto:
+      type: object
+      properties: {}
+    ConfirmNewsletterDto:
       type: object
       properties: {}
     AppointmentRequestCreateDto:
@@ -231,6 +234,38 @@ components:
             - ok
       required:
         - status
+    HealthEmailCheckResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - up
+        smtpStatus:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - disabled
+        configured:
+          type: boolean
+        message:
+          type: string
+      required:
+        - status
+        - smtpStatus
+        - configured
+    HealthReadyInfoResponse:
+      type: object
+      properties:
+        database:
+          type: object
+        storage:
+          type: object
+        aiKb:
+          type: object
+        email:
+          $ref: "#/components/schemas/HealthEmailCheckResponse"
     HealthReadyResponse:
       type: object
       properties:
@@ -241,7 +276,7 @@ components:
             - error
             - shutting_down
         info:
-          type: object
+          $ref: "#/components/schemas/HealthReadyInfoResponse"
         error:
           type: object
         details:
@@ -2368,6 +2403,74 @@ components:
       required:
         - email
         - status
+    NewsletterActionResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - unsubscribed
+      required:
+        - status
+    NotificationDeliveryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        templateId:
+          type: string
+        toAddress:
+          type: string
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+            - queued
+            - sending
+            - failed
+            - sent
+            - dead
+            - suppressed
+        attempts:
+          type: number
+        nextAttemptAt:
+          type: string
+        providerMessageId:
+          type: object
+          nullable: true
+        lastError:
+          type: object
+          nullable: true
+        correlationType:
+          type: object
+          nullable: true
+        correlationId:
+          type: object
+          nullable: true
+        eventId:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        sentAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - templateId
+        - toAddress
+        - subject
+        - status
+        - attempts
+        - nextAttemptAt
+        - providerMessageId
+        - lastError
+        - correlationType
+        - correlationId
+        - eventId
+        - createdAt
+        - sentAt
     AuditLogEntryResponse:
       type: object
       properties:

@@ -38,9 +38,9 @@ Events are the only sanctioned mechanism for one domain to inform another. A dom
 
 | Event | Payload Essentials | Raised When |
 |-------|--------------------|-------------|
-| `AppointmentRequested` | request id, owner contact, pet, reason, preferred windows | Appointment form submitted |
-| `IntakeSubmitted` | submission id, owner, pets, uploaded file references | New-client registration submitted |
-| `IntakeComplete` | submission id | Staff accepted and filed an intake |
+| `AppointmentRequested` | request id, contact name/phone/email, pet name/species, reason, urgency, preferred windows | Appointment form submitted |
+| `IntakeSubmitted` | submission id, contact name/phone/email, user id, existing-client flag, upload ids | New-client registration submitted |
+| `IntakeComplete` | submission id, client id, pet ids, user id, contact name/email, pet names | Staff accepted and filed an intake |
 | `HistoryUploadReceived` | file id, submission id, format | PDF/JPEG stored successfully |
 
 ## Commerce
@@ -59,12 +59,12 @@ Events are the only sanctioned mechanism for one domain to inform another. A dom
 
 | Event | Payload Essentials | Raised When |
 |-------|--------------------|-------------|
-| `PrescriptionRequested` | request id, order id, pet, prescriber, items | Checkout placed the pharmacy hold (published by Pharmacy after the request rows commit) |
-| `PrescriptionApproved` | request id, veterinarian id, decision note | Veterinarian authorised |
-| `PrescriptionRejected` | request id, veterinarian id, reason | Veterinarian declined |
-| `PrescriptionQueried` | request id, question | Veterinarian requested more information |
+| `PrescriptionRequested` | request id, order id, pet id, owner user id, veterinarian user id, order item ids | Checkout placed the pharmacy hold (published by Pharmacy after the request rows commit) |
+| `PrescriptionApproved` | request id, order id, pet id, owner user id, veterinarian user id, note | Veterinarian authorised |
+| `PrescriptionRejected` | request id, order id, pet id, owner user id, veterinarian user id, reason code/text | Veterinarian declined |
+| `PrescriptionQueried` | request id, order id, pet id, owner user id, veterinarian user id, reason code, question | Veterinarian requested more information |
 
-All four events are published by Pharmacy Authorisation (post-commit, never inside the decision transaction); `eventName` strings match the table exactly (PascalCase, as with every other integration event). Commerce consumes `PrescriptionApproved` (release to `paid` once payment is captured) and `PrescriptionRejected` (cancel order, release stock, refund if captured); Notifications consumers arrive with the async path.
+All four events are published by Pharmacy Authorisation (post-commit, never inside the decision transaction); `eventName` strings match the table exactly (PascalCase, as with every other integration event). Commerce consumes `PrescriptionApproved` (release to `paid` once payment is captured) and `PrescriptionRejected` (cancel order, release stock, refund if captured). Notifications consumes all four for owner/veterinarian email and resolves pet names through Care Coordination.
 
 ## Care Messaging
 
@@ -85,7 +85,8 @@ All four events are published by Pharmacy Authorisation (post-commit, never insi
 |-------|--------------------|-------------|
 | `ArticlePublished` | article id, author id, category, slug | Staff published an article |
 | `ArticleUnpublished` | article id, reason | Article withdrawn |
-| `NewsletterSubscribed` | subscriber id, source | Email captured |
+| `NewsletterSubscriptionRequested` | subscriber id, email, source, confirmation URL, unsubscribe URL, consent version | Pending subscriber created or refreshed; drives the confirmation email |
+| `NewsletterSubscribed` | subscriber id, email, source, unsubscribe URL | Pending subscriber confirmed the double opt-in (only on the real transition) |
 | `ClientRegistered` | client id, user id | New client account created |
 | `StaffRoleGranted` | user id, role | Practice manager granted a role |
 
@@ -93,8 +94,8 @@ All four events are published by Pharmacy Authorisation (post-commit, never insi
 
 | Event | Payload Essentials | Raised When |
 |-------|--------------------|-------------|
-| `AlertRaised` | source, severity, reference | Any form submission or bot escalation needing a human |
-| `NotificationDelivered` | notification id, channel, status | Email or alert delivery confirmed |
+| `AlertRaised` | alert type, severity, source, delivery id, template id, correlation, message | A notification delivery reaches the terminal `dead` state (M9); M10 owns the dashboard lifecycle |
+| `NotificationDelivered` | delivery id, template id, recipient, status (`sent` \| `dead` \| `suppressed`), provider message id, correlation, error | A transport result or terminal delivery state exists; a queued row never emits this |
 
 ---
 
@@ -107,14 +108,17 @@ All four events are published by Pharmacy Authorisation (post-commit, never insi
 | `PaymentCaptured`, `PaymentFailed` | Commerce | Notifications, Operations |
 | `SubscriptionActivated` | Commerce | Notifications |
 | `PrescriptionRequested` | Pharmacy Authorisation | Notifications (veterinarian alert), Operations |
-| `PrescriptionApproved` / `PrescriptionRejected` | Pharmacy Authorisation | Commerce (release or release-hold), Notifications |
+| `PrescriptionApproved` / `PrescriptionRejected` / `PrescriptionQueried` | Pharmacy Authorisation | Commerce (release or release-hold), Notifications |
 | `EmergencyDetected` | Care Messaging | Notifications (high severity), Operations |
 | `PrivateDataDetected` | Care Messaging | Operations (shared inbox) |
 | `HandoverRequested` | Care Messaging | Operations (shared inbox), Notifications (receptionist page) |
 | `HandoverAccepted`, `HandoverClosed` | Care Messaging | Operations (shared inbox updates) |
 | `ArticlePublished` | Publishing | Clinic Content (render), Notifications (digest) |
+| `NewsletterSubscriptionRequested` | Publishing | Notifications (confirmation email) |
+| `NewsletterSubscribed` | Publishing | Notifications (welcome email), Operations |
 | `ClientRegistered` | Identity & Access | Care Coordination, Notifications |
-| `AlertRaised` | any domain | Notifications, Operations dashboard |
+| `NotificationDelivered` | Notifications | Care Coordination (form-alert truth), Operations |
+| `AlertRaised` | Notifications (M9 delivery failures); reserved for other domains | Operations dashboard |
 
 ---
 
