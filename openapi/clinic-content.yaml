@@ -429,6 +429,28 @@ components:
     UpdateDocumentBodyDto:
       type: object
       properties: {}
+    SendInboxMessageDto:
+      type: object
+      properties:
+        bodyText:
+          type: string
+          description: Reply text delivered to the visitor.
+      required:
+        - bodyText
+    CloseInboxConversationDto:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Free-text close reason.
+    AddInboxNoteDto:
+      type: object
+      properties:
+        bodyText:
+          type: string
+          description: Internal note; never sent to the visitor.
+      required:
+        - bodyText
     HealthLiveResponse:
       type: object
       properties:
@@ -2712,6 +2734,427 @@ components:
         - entityType
         - entityId
         - createdAt
+    AlertResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+        severity:
+          type: string
+          enum:
+            - info
+            - warning
+            - critical
+        status:
+          type: string
+          enum:
+            - open
+            - acknowledged
+            - resolved
+        title:
+          type: string
+        summary:
+          type: string
+        sourceType:
+          type: string
+        sourceId:
+          type: string
+        payload:
+          type: object
+          nullable: true
+        repeatCount:
+          type: number
+        firstSeenAt:
+          type: string
+        lastSeenAt:
+          type: string
+        createdAt:
+          type: string
+        acknowledgedBy:
+          type: object
+          nullable: true
+        acknowledgedAt:
+          type: object
+          nullable: true
+        resolvedBy:
+          type: object
+          nullable: true
+        resolvedAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - type
+        - severity
+        - status
+        - title
+        - summary
+        - sourceType
+        - sourceId
+        - repeatCount
+        - firstSeenAt
+        - lastSeenAt
+        - createdAt
+        - acknowledgedBy
+        - acknowledgedAt
+        - resolvedBy
+        - resolvedAt
+    DashboardAlertCountsResponse:
+      type: object
+      properties:
+        info:
+          type: number
+        warning:
+          type: number
+        critical:
+          type: number
+        total:
+          type: number
+      required:
+        - info
+        - warning
+        - critical
+        - total
+    DashboardIntakeCountsResponse:
+      type: object
+      properties:
+        newAppointmentRequests:
+          type: number
+        intakeAwaitingTriage:
+          type: number
+        newHistoryUploads:
+          type: number
+      required:
+        - newAppointmentRequests
+        - intakeAwaitingTriage
+        - newHistoryUploads
+    DashboardPharmacyCountsResponse:
+      type: object
+      properties:
+        pending:
+          type: number
+        queried:
+          type: number
+        oldestPendingAgeSeconds:
+          type: object
+          nullable: true
+      required:
+        - pending
+        - queried
+        - oldestPendingAgeSeconds
+    DashboardOrderCountsResponse:
+      type: object
+      properties:
+        awaitingPrescription:
+          type: number
+        awaitingPayment:
+          type: number
+        awaitingFulfilment:
+          type: number
+      required:
+        - awaitingPrescription
+        - awaitingPayment
+        - awaitingFulfilment
+    DashboardInventoryCountsResponse:
+      type: object
+      properties:
+        lowStock:
+          type: number
+      required:
+        - lowStock
+    DashboardInboxCountsResponse:
+      type: object
+      properties:
+        activeHandoffs:
+          type: number
+        unclaimedHandoffs:
+          type: number
+      required:
+        - activeHandoffs
+        - unclaimedHandoffs
+    DashboardNotificationCountsResponse:
+      type: object
+      properties:
+        failuresLast24h:
+          type: number
+      required:
+        - failuresLast24h
+    DashboardNewsletterCountsResponse:
+      type: object
+      properties:
+        pending:
+          type: number
+        confirmed:
+          type: number
+      required:
+        - pending
+        - confirmed
+    DashboardResponse:
+      type: object
+      properties:
+        alerts:
+          $ref: "#/components/schemas/DashboardAlertCountsResponse"
+        intake:
+          $ref: "#/components/schemas/DashboardIntakeCountsResponse"
+        pharmacy:
+          $ref: "#/components/schemas/DashboardPharmacyCountsResponse"
+        orders:
+          $ref: "#/components/schemas/DashboardOrderCountsResponse"
+        inventory:
+          $ref: "#/components/schemas/DashboardInventoryCountsResponse"
+        inbox:
+          $ref: "#/components/schemas/DashboardInboxCountsResponse"
+        notifications:
+          $ref: "#/components/schemas/DashboardNotificationCountsResponse"
+        newsletter:
+          $ref: "#/components/schemas/DashboardNewsletterCountsResponse"
+        generatedAt:
+          type: string
+        cacheTtlSeconds:
+          type: number
+      required:
+        - alerts
+        - intake
+        - pharmacy
+        - orders
+        - inventory
+        - inbox
+        - notifications
+        - newsletter
+        - generatedAt
+        - cacheTtlSeconds
+    InboxHandoffResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        provider:
+          type: string
+        claimedBy:
+          type: object
+          nullable: true
+        claimedAt:
+          type: object
+          nullable: true
+        requestedAt:
+          type: string
+      required:
+        - id
+        - status
+        - provider
+        - claimedBy
+        - claimedAt
+        - requestedAt
+    InboxConversationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum: &a2
+            - bot
+            - waiting
+            - claimed
+            - closed
+        rawStatus:
+          type: string
+        channel:
+          type: string
+        contactName:
+          type: object
+          nullable: true
+        contactIdentity:
+          type: string
+        emergencyFlag:
+          type: boolean
+        lastInboundAt:
+          type: string
+        lastOutboundAt:
+          type: object
+          nullable: true
+        lastMessageSeq:
+          type: number
+        handoff:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/InboxHandoffResponse"
+        assigneeUserId:
+          type: object
+          nullable: true
+        sessionStatus:
+          type: object
+          nullable: true
+        clientType:
+          type: object
+          nullable: true
+        clientId:
+          type: object
+          nullable: true
+        userId:
+          type: object
+          nullable: true
+      required:
+        - id
+        - state
+        - rawStatus
+        - channel
+        - contactName
+        - contactIdentity
+        - emergencyFlag
+        - lastInboundAt
+        - lastOutboundAt
+        - lastMessageSeq
+        - assigneeUserId
+        - sessionStatus
+        - clientType
+        - clientId
+        - userId
+    InboxConversationDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          enum: *a2
+        rawStatus:
+          type: string
+        channel:
+          type: string
+        contactName:
+          type: object
+          nullable: true
+        contactIdentity:
+          type: string
+        emergencyFlag:
+          type: boolean
+        lastInboundAt:
+          type: string
+        lastOutboundAt:
+          type: object
+          nullable: true
+        lastMessageSeq:
+          type: number
+        handoff:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/InboxHandoffResponse"
+        assigneeUserId:
+          type: object
+          nullable: true
+        sessionStatus:
+          type: object
+          nullable: true
+        clientType:
+          type: object
+          nullable: true
+        clientId:
+          type: object
+          nullable: true
+        userId:
+          type: object
+          nullable: true
+      required:
+        - id
+        - state
+        - rawStatus
+        - channel
+        - contactName
+        - contactIdentity
+        - emergencyFlag
+        - lastInboundAt
+        - lastOutboundAt
+        - lastMessageSeq
+        - assigneeUserId
+        - sessionStatus
+        - clientType
+        - clientId
+        - userId
+    InboxMessageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        conversationSeq:
+          type: number
+        seq:
+          type: number
+        direction:
+          type: string
+          enum: &a3
+            - inbound
+            - outbound
+        senderType:
+          type: string
+        senderUserId:
+          type: object
+          nullable: true
+        frameType:
+          type: string
+        visibility:
+          type: string
+          enum: &a4
+            - client
+            - internal
+        body:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - conversationSeq
+        - seq
+        - direction
+        - senderType
+        - senderUserId
+        - frameType
+        - visibility
+        - body
+        - createdAt
+    InboxNoteResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        conversationSeq:
+          type: number
+        seq:
+          type: number
+        direction:
+          type: string
+          enum: *a3
+        senderType:
+          type: string
+        senderUserId:
+          type: object
+          nullable: true
+        frameType:
+          type: string
+        visibility:
+          type: string
+          enum: *a4
+        body:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - conversationSeq
+        - seq
+        - direction
+        - senderType
+        - senderUserId
+        - frameType
+        - visibility
+        - body
+        - createdAt
     PaginationMetaResponse:
       type: object
       properties:
@@ -2733,6 +3176,9 @@ components:
           type: string
         pagination:
           $ref: "#/components/schemas/PaginationMetaResponse"
+        cached:
+          type: boolean
+          description: True when the response was served from a short-TTL cache.
       required:
         - requestId
         - timestamp

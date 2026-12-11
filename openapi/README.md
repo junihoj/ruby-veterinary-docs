@@ -34,7 +34,7 @@ Machine-readable OpenAPI 3.0.3 definitions for the ruby-veterinary REST API, mir
 | `commerce.yaml` | Commerce | Products, cart, checkout, orders, subscriptions |
 | `pharmacy.yaml` | Pharmacy Authorisation | Review queue and decision endpoints |
 | `notifications.yaml` | Notifications | Admin email delivery list and audited retry |
-| `operations.yaml` | Operations | Append-only staff audit trail |
+| `operations.yaml` | Operations | Alerts, live dashboard, shared inbox, and the append-only staff audit trail |
 | `messaging.yaml` | Messaging | Chat sessions (web + mobile), admin AI documents, Telegram webhook |
 | `webhooks.yaml` | Webhooks | Inbound payment webhooks |
 
@@ -48,7 +48,6 @@ contract and are excluded from generated clients:
 | File | Domain | Status |
 |------|--------|--------|
 | `future/whatsapp.yaml` | WhatsApp webhook | Planned; adapter deferred |
-| `future/admin-operations.yaml` | Admin alerts and shared inbox | Planned; M10 |
 
 They carry `x-status: planned` and are intentionally excluded from
 `openapi.json`, the generated domain views, and the live-contract CI gate.

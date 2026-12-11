@@ -59,7 +59,7 @@ It turns the domains in `domain-model.md` into deployable and ownership boundari
                              | order notifications
                              v
                  +------------------------+
-                 | Care Messaging         |-----> Care Coordination (handover)
+                 | Care Messaging         |-----> Care Coordination (handoff)
                  | (web chat, AI bot, handoff)|-----> Notifications (alerts)
                  +------------------------+
 
@@ -76,7 +76,7 @@ It turns the domains in `domain-model.md` into deployable and ownership boundari
 |---------|----------------|
 | **Commerce** | Owns the online revenue line, including all seven product types (simple, variable, grouped, external, virtual, downloadable, composite), and subscriptions |
 | **Pharmacy Authorisation** | The clinical safety guardrail; the clinic's licence to sell prescription items online |
-| **Care Messaging** | Always-on triage with a guaranteed human path; the clinic's after-hours presence |
+| **Care Messaging** | Always-on triage with a guaranteed human path; the clinic's after-hours presence. Owns handoff state and the shared inbox model; Telegram (and future WhatsApp) is a provider, not the inbox model |
 | **Care Coordination** | Turns traffic into booked appointments and accepted clients |
 | **Publishing** | Clinician-authored content is the local search and trust engine |
 
@@ -93,7 +93,7 @@ It turns the domains in `domain-model.md` into deployable and ownership boundari
 | Context | Why It Is Generic |
 |---------|-------------------|
 | **Identity & Access** | Standard authentication and role-based authorisation |
-| **Operations** | Presentation over other domains; owns no business rules |
+| **Operations** | Presentation and operational state over other domains; owns alert state and the audit trail, not business rules |
 
 ---
 
@@ -141,9 +141,9 @@ The deepest chain is Commerce -> Pharmacy Authorisation -> Client & Patient Reco
 | Client & Patient Records | clients, pets, history, primary-vet links | identity credentials, commerce state |
 | Commerce | products, variants, composite slots, grouped members, download files, carts, orders, payments, subscriptions | prescription decisions, pet records |
 | Pharmacy Authorisation | prescription requests, decisions, audit trail | order state (emits events instead) |
-| Care Messaging | conversations, bot rules, menus, handover, schedules | appointment records (emits events) |
+| Care Messaging | conversations, chat sessions, messages, handoff sessions, provider threads, bot rules | appointment records (emits events) |
 | Notifications | durable email deliveries, retry/lease state, suppressions, legacy notification tables | business objects it only reports on |
-| Operations | audit log, dashboard preferences | everything else (reads through interfaces) |
+| Operations | alert state, audit log, dashboard preferences, idempotency/outbox support | business aggregates (reads through facade ports) |
 
 ---
 
@@ -170,8 +170,8 @@ The deepest chain is Commerce -> Pharmacy Authorisation -> Client & Patient Reco
 | **Medium** | Care Messaging | Bot unavailable; click-to-chat and phone fallback shown, Telegram handoff still reachable |
 | **Low** | Publishing | Existing articles stay served from cache; new publishing unavailable |
 | **Low** | Clinic Content | Cached static pages served; edits unavailable |
-| **Low** | Notifications | Alerts delayed; the dashboard still shows submissions |
-| **Low** | Operations | Staff lose dashboards temporarily; underlying flows continue |
+| **Low** | Notifications | Alerts delayed; Operations still shows persisted alert state |
+| **Low** | Operations | Staff lose alerts/dashboard/inbox temporarily; chat, checkout, and clinical flows continue |
 
 Graceful degradation for every medium-or-higher entry is a binding requirement in `non-functional-requirements.md` (Reliability & Availability).
 

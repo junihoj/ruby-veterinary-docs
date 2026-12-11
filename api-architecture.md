@@ -223,10 +223,12 @@ Read/write split is **logical only**: query handlers read the same Prisma-backed
 |------|-------|----------------------|
 | `IdentityFacadePort` | identity | care-coordination, care-messaging, operations |
 | `ClientRecordsFacadePort` | client-patient-records | pharmacy-authorisation, commerce (pet claim) |
-| `CommerceFacadePort` | commerce | pharmacy-authorisation (order context) |
-| `PharmacyFacadePort` | pharmacy-authorisation | commerce (Rx status gate) |
+| `CommerceFacadePort` | commerce | pharmacy-authorisation (order context); operations (dashboard + low-stock scan) |
+| `PharmacyFacadePort` | pharmacy-authorisation | commerce (Rx status gate); operations (dashboard + SLA scan) |
 | `CareCoordinationFacadePort` | care-coordination | operations (dashboard reads) |
-| `NotificationsFacadePort` | notifications | all contexts raising alerts |
+| `CareMessagingFacadePort` | care-messaging | operations (handoff counts) |
+| `PublishingFacadePort` | publishing | operations (newsletter counts) |
+| `NotificationsFacadePort` | notifications | all contexts raising alerts; operations (failure counts + dead-letter retry) |
 
 Wiring: consumer module binds `{ provide: X_FACADE_PORT, useClass: XFacadeInProcessAdapter }` where the adapter delegates to the owning context's facade. Ports live in the **consumer's** `application/ports/` or the owner's `application/facades/` as abstract classes; string tokens for multi-implementation cases, abstract classes for single-impl.
 
@@ -241,6 +243,23 @@ Wiring: consumer module binds `{ provide: X_FACADE_PORT, useClass: XFacadeInProc
 | `IntegrationEventPublisher` | in-process adapter over `EventBus` | shared kernel port |
 
 External-system ports are **owned where they are used** (e.g. `PaymentGatewayPort` in commerce, `EmailPort` in notifications) unless genuinely shared (`IntegrationEventPublisher`).
+
+## 6.3 Operations internals (M10)
+
+Operations is a leaf consumer: it imports the public facade ports above and is
+the only writer of `operations.alerts`. Alert state has one write path,
+`AlertService.raise` (dedupe-aware insert-or-repeat with the `AlertRaised`
+outbox row in the same transaction). Every event-driven producer is an
+`@EventsHandler` in Operations; monitoring scans (`pharmacy-sla-scan`,
+`low-stock-scan`) run on the pg-boss scheduler and call the same service.
+
+`DashboardService` assembles facade reads and caches the response under
+`ops:dashboard:v1` for `OPS_DASHBOARD_CACHE_SECONDS`, returning
+`meta.cached`. The shared inbox lives in Care Messaging (it owns the messaging
+schema): REST and Telegram both call `ClaimHandoffHandler`,
+`ReleaseHandoffHandler`, `CloseHandoffHandler`, `SendStaffMessageHandler`, and
+`AddInboxNoteHandler`, so the two surfaces cannot diverge. Claim is a single
+conditional `UPDATE`; the loser receives `409 HANDOFF_ALREADY_CLAIMED`.
 
 ---
 
@@ -330,6 +349,7 @@ Linter violations of 1, 5, and 6 fail CI.
 | **6a — Hybrid Messaging + AI** | Care Messaging (web chat widget, Socket.IO gateway, RAG AI bot, emergency/private-data classifiers, per-session seq, rate limits, daily spend caps), AI Assistant (`ai_kb` pgvector schema with least-privilege role, LLM + embedding ports (OpenAI first), admin document ingestion with PII scan + human approval, in-process embedding worker) | Widget streams live; safety classifiers prevent LLM calls for emergency/private-data; `seq` replay after reconnect; ingestion idempotent; OpenAPI diff clean |
 | **6b — Telegram Handoff** | Telegram provider adapter behind `MessagingProviderPort` (forum topics, staff bridging, /claim /close /note commands), webhook controller (`update_id` dedupe, `X-Telegram-Bot-Api-Secret-Token` validation), handoff session 24 h replay window | Telegram reply reaches web chat within 5 s; reconnect replays handoff messages; expired frame after 24 h |
 | **7 — Content path** | Publishing (articles, categories, newsletter) | Public blog reads + newsletter subscribe |
+| **8–10 — Platform, notifications, operations** | Durable jobs/outbox, audit, email deliveries, alert state + live dashboard + provider-neutral shared inbox; Operations reads only through facade ports and owns `operations.alerts` | Alerts dedupe/ack/resolve; dashboard cache; concurrent claim race; Telegram and REST persistence parity |
 
 Each phase ends with docs-as-contract discipline: behaviour change ⇒ spec update in the same PR (`engineering-guidelines.md`).
 

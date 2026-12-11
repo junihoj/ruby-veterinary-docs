@@ -429,6 +429,107 @@ The knowledge base outgrows pgvector's single-instance performance (vector index
 
 ---
 
+## ADR-0018 - Operations Alerts and a Provider-Neutral Shared Inbox
+
+**Status:** Accepted
+
+## Context
+
+M8 shipped the audit trail, the transactional outbox, and durable jobs. Alert
+state was still split: Care Coordination wrote `admin_dashboard` rows into
+`intake.form_submission_alerts`, while Notifications emitted a thin `AlertRaised`
+event for dead email deliveries. There was no single place to acknowledge or
+resolve an operational alert, no live cross-context dashboard, and the Telegram
+`/claim` `/close` `/note` commands contained their own repository logic separate
+from the REST inbox.
+
+At the same time, Care Messaging needed a provider-neutral inbox model: a single
+`conversation_seq` ordering shared by the bot, REST staff, and Telegram; explicit
+message visibility so internal notes never reach visitors; and a handoff state
+whose naming matches the provider-neutral domain (`HandoffSession`, not
+`HandoverSession`).
+
+## Decision
+
+1. **Operations owns alert state.** A single `operations.alerts` table with a
+   partial unique index on `dedupe_key` where `status in ('open','acknowledged')`
+   provides dedupe. `AlertService.raise` is the only write path: it inserts or
+   repeats (`repeat_count`, `last_seen_at`, upward-only severity escalation) and
+   publishes `AlertRaised` in the same transaction. A resolved alert frees its
+   dedupe key, so recurrence opens a fresh row.
+2. **Events are facts; alerts are state.** Business contexts emit domain events
+   (`AppointmentRequested`, `EmergencyDetected`, `PaymentFailed`,
+   `SubscriptionRenewalFailed`, ...). Operations subscribers map those facts to
+   alert types, severities, and dedupe keys. Operations ignores self-emitted
+   `AlertRaised` events that already carry an `alertId`; Notifications dead
+   letters keep their M9 fields and are mapped to `notification_dead`.
+3. **Jobs raise operational alerts.** `pharmacy-sla-scan` and `low-stock-scan`
+   run every 15 minutes on the existing pg-boss scheduler, read through public
+   facade ports, and raise dedupe-keyed alerts. Signed-in staff acknowledge and
+   resolve through `ops:alerts`; reads use `ops:read`.
+4. **The dashboard is live and cached, not snapshotted.** `GET /admin/dashboard`
+   assembles facade reads for alerts, intake, pharmacy, orders, inventory, inbox,
+   notifications, and newsletter, then caches the result under `ops:dashboard:v1`
+   for `OPS_DASHBOARD_CACHE_SECONDS` (30 by default) and returns `meta.cached`.
+   `operations.dashboard_snapshots` remains deferred until p95 aggregation
+   latency exceeds 300 ms or a source table exceeds 100k rows.
+5. **One shared inbox implementation for REST and Telegram.** Both surfaces call
+   `ClaimHandoffHandler`, `ReleaseHandoffHandler`, `CloseHandoffHandler`,
+   `SendStaffMessageHandler`, and `AddInboxNoteHandler`. Claim is one conditional
+   update (`WHERE status = 'requested'`); exactly one caller wins and the loser
+   receives `409 HANDOFF_ALREADY_CLAIMED`. `conversations.last_message_seq`
+   allocates a single `conversation_seq` total order across every writer, and
+   `inbox_messages.visibility` (`client` | `internal`) keeps notes staff-only.
+6. **Provider-neutral naming.** `messaging.handover_sessions` becomes
+   `messaging.handoff_sessions`; the Prisma model, repository, handlers, events,
+   and DTOs follow. Telegram remains a provider adapter, not the inbox model.
+
+### Alternatives Considered
+
+| Option | Why Not |
+|--------|---------|
+| Keep `admin_dashboard` rows as the alert store | Splits state across schemas, has no acknowledge/resolve lifecycle, and cannot dedupe or escalate severity |
+| One alert row per occurrence | Floods the dashboard; operations needs "this condition is still true" state with a repeat counter |
+| Store dashboard snapshots | Premature; facade counts are cheap at clinic scale, and a 30-second cache covers the read cadence |
+| Separate Telegram-only inbox logic | Duplicates claim/close/note rules and drifts from the REST contract |
+| Keep `HandoverSession` naming | Telegram and WhatsApp are transports; "handoff" is the provider-neutral domain concept |
+
+## Rationale
+
+A single alert writer with a partial unique index gives exactly-once open state
+without a queue, and keeps every producer idempotent under outbox replay. Alert
+state belongs to Operations because it is cross-context operational truth, not
+clinical truth. The shared handlers make the Telegram and REST surfaces
+incapable of diverging on claim races or message ordering, while
+`conversation_seq` gives the admin inbox a stable cursor independent of
+per-session sequence numbers.
+
+## Consequences
+
+- New `operations.alerts` table, `intake.form_submission_alerts.alert_id` with a
+  backfill that deletes legacy `admin_dashboard` rows and preserves the email
+  ledger.
+- New `ops:alerts` permission for `receptionist` and `practice_manager`;
+  `ops:read` and `ops:inbox` keep their existing grants.
+- New events registered in the outbox catalogue: chat lifecycle/message/safety,
+  handoff lifecycle, payment failure/rejection, subscription renewal failure, and
+  `OutboxEventDead`.
+- New pg-boss jobs `operations.pharmacy.sla-scan` and
+  `operations.inventory.low-stock-scan`.
+- `commerce.product_variants.low_stock_threshold` per-variant override.
+- `openapi/future/admin-operations.yaml` is retired; `openapi/operations.yaml`
+  becomes the live alert/dashboard/inbox contract.
+
+## Revisit When
+
+Dashboard aggregation p95 exceeds 300 ms over a rolling window or any source
+table exceeds 100k rows — then introduce pre-aggregated snapshots. Revisit alert
+state when escalation/paging or bulk acknowledgement becomes necessary. Add
+WhatsApp as another `MessagingProviderPort` adapter without changing the inbox
+model.
+
+---
+
 # ADR Governance
 
 - New ADRs are proposed in a pull request touching only this file (and the README if the index changes)

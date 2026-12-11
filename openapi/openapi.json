@@ -8161,6 +8161,900 @@
         "x-required-permissions": []
       }
     },
+    "/admin/inbox/conversations": {
+      "get": {
+        "operationId": "listInboxConversations",
+        "parameters": [
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "description": "bot|waiting|claimed|closed",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assignee",
+            "required": false,
+            "in": "query",
+            "description": "usr_...",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "description": "web|telegram|whatsapp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Name or contact",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1-100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "cnv_... cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation page, newest activity first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboxConversationResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - bad filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Shared inbox conversations with state and assignee filters",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
+    },
+    "/admin/inbox/conversations/{id}": {
+      "get": {
+        "operationId": "getInboxConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversation detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxConversationDetailResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Conversation detail with handoff, assignee, and client link",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
+    },
+    "/admin/inbox/conversations/{id}/messages": {
+      "get": {
+        "operationId": "listInboxMessages",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterSeq",
+            "required": false,
+            "in": "query",
+            "description": "Conversation seq cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1-100, default 50",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message page oldest-first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboxMessageResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - bad cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Conversation message stream ordered by conversation_seq",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      },
+      "post": {
+        "operationId": "sendInboxMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendInboxMessageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Staff message persisted and broadcast.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxMessageResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - empty text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:inbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HANDOFF_NOT_OPEN or CHAT_SESSION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Send a staff reply to the visitor and mirror to the provider",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:inbox"
+        ]
+      }
+    },
+    "/admin/inbox/conversations/{id}/claim": {
+      "post": {
+        "operationId": "claimInboxConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Claimed; conversation is human-active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxConversationDetailResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:inbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND or HANDOFF_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HANDOFF_ALREADY_CLAIMED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Claim the open handoff (first claim wins)",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:inbox"
+        ]
+      }
+    },
+    "/admin/inbox/conversations/{id}/release": {
+      "post": {
+        "operationId": "releaseInboxConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Released; conversation is waiting again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxConversationDetailResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:inbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND or HANDOFF_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Release a claimed handoff back to the waiting queue",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:inbox"
+        ]
+      }
+    },
+    "/admin/inbox/conversations/{id}/close": {
+      "post": {
+        "operationId": "closeInboxConversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseInboxConversationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Closed; the visitor is notified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxConversationDetailResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:inbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolve the handoff and close the chat session and conversation",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:inbox"
+        ]
+      }
+    },
+    "/admin/inbox/conversations/{id}/notes": {
+      "post": {
+        "operationId": "addInboxNote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddInboxNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Note stored with visibility=internal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/InboxNoteResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - empty text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:inbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CONVERSATION_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Add an internal note (never bridged to the visitor)",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:inbox"
+        ]
+      }
+    },
     "/admin/notifications/deliveries": {
       "get": {
         "operationId": "listNotificationDeliveries",
@@ -8567,6 +9461,540 @@
           "audit:read"
         ]
       }
+    },
+    "/admin/alerts": {
+      "get": {
+        "operationId": "listAdminAlerts",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "open|acknowledged|resolved",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "description": "Alert type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "required": false,
+            "in": "query",
+            "description": "info|warning|critical",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1-100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "alr_... cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert page, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AlertResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - bad filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Operational alerts with status, type, severity, and date filters",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
+    },
+    "/admin/alerts/{id}": {
+      "get": {
+        "operationId": "getAdminAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AlertResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - invalid id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ALERT_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Alert detail including safe payload references",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
+    },
+    "/admin/alerts/{id}/acknowledge": {
+      "post": {
+        "operationId": "acknowledgeAdminAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Acknowledged; repeat is a no-op.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AlertResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - invalid id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:alerts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ALERT_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALERT_ALREADY_RESOLVED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Acknowledge an open alert",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:alerts"
+        ]
+      }
+    },
+    "/admin/alerts/{id}/resolve": {
+      "post": {
+        "operationId": "resolveAdminAlert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolved; repeat is a no-op.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AlertResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED - invalid id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:alerts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ALERT_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolve an open or acknowledged alert (idempotent)",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:alerts"
+        ]
+      }
+    },
+    "/admin/dashboard": {
+      "get": {
+        "operationId": "getAdminDashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dashboard sections and aggregation metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DashboardResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY - missing ops:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cross-context operational counts (cached for a short TTL)",
+        "tags": [
+          "Operations"
+        ],
+        "x-required-permissions": [
+          "ops:read"
+        ]
+      }
     }
   },
   "info": {
@@ -8842,6 +10270,39 @@
       "UpdateDocumentBodyDto": {
         "type": "object",
         "properties": {}
+      },
+      "SendInboxMessageDto": {
+        "type": "object",
+        "properties": {
+          "bodyText": {
+            "type": "string",
+            "description": "Reply text delivered to the visitor."
+          }
+        },
+        "required": [
+          "bodyText"
+        ]
+      },
+      "CloseInboxConversationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Free-text close reason."
+          }
+        }
+      },
+      "AddInboxNoteDto": {
+        "type": "object",
+        "properties": {
+          "bodyText": {
+            "type": "string",
+            "description": "Internal note; never sent to the visitor."
+          }
+        },
+        "required": [
+          "bodyText"
+        ]
       },
       "HealthLiveResponse": {
         "type": "object",
@@ -12039,6 +13500,598 @@
           "createdAt"
         ]
       },
+      "AlertResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acknowledged",
+              "resolved"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "nullable": true
+          },
+          "repeatCount": {
+            "type": "number"
+          },
+          "firstSeenAt": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "acknowledgedBy": {
+            "type": "object",
+            "nullable": true
+          },
+          "acknowledgedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "resolvedBy": {
+            "type": "object",
+            "nullable": true
+          },
+          "resolvedAt": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "severity",
+          "status",
+          "title",
+          "summary",
+          "sourceType",
+          "sourceId",
+          "repeatCount",
+          "firstSeenAt",
+          "lastSeenAt",
+          "createdAt",
+          "acknowledgedBy",
+          "acknowledgedAt",
+          "resolvedBy",
+          "resolvedAt"
+        ]
+      },
+      "DashboardAlertCountsResponse": {
+        "type": "object",
+        "properties": {
+          "info": {
+            "type": "number"
+          },
+          "warning": {
+            "type": "number"
+          },
+          "critical": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "info",
+          "warning",
+          "critical",
+          "total"
+        ]
+      },
+      "DashboardIntakeCountsResponse": {
+        "type": "object",
+        "properties": {
+          "newAppointmentRequests": {
+            "type": "number"
+          },
+          "intakeAwaitingTriage": {
+            "type": "number"
+          },
+          "newHistoryUploads": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "newAppointmentRequests",
+          "intakeAwaitingTriage",
+          "newHistoryUploads"
+        ]
+      },
+      "DashboardPharmacyCountsResponse": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "number"
+          },
+          "queried": {
+            "type": "number"
+          },
+          "oldestPendingAgeSeconds": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "pending",
+          "queried",
+          "oldestPendingAgeSeconds"
+        ]
+      },
+      "DashboardOrderCountsResponse": {
+        "type": "object",
+        "properties": {
+          "awaitingPrescription": {
+            "type": "number"
+          },
+          "awaitingPayment": {
+            "type": "number"
+          },
+          "awaitingFulfilment": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "awaitingPrescription",
+          "awaitingPayment",
+          "awaitingFulfilment"
+        ]
+      },
+      "DashboardInventoryCountsResponse": {
+        "type": "object",
+        "properties": {
+          "lowStock": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lowStock"
+        ]
+      },
+      "DashboardInboxCountsResponse": {
+        "type": "object",
+        "properties": {
+          "activeHandoffs": {
+            "type": "number"
+          },
+          "unclaimedHandoffs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "activeHandoffs",
+          "unclaimedHandoffs"
+        ]
+      },
+      "DashboardNotificationCountsResponse": {
+        "type": "object",
+        "properties": {
+          "failuresLast24h": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "failuresLast24h"
+        ]
+      },
+      "DashboardNewsletterCountsResponse": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "number"
+          },
+          "confirmed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending",
+          "confirmed"
+        ]
+      },
+      "DashboardResponse": {
+        "type": "object",
+        "properties": {
+          "alerts": {
+            "$ref": "#/components/schemas/DashboardAlertCountsResponse"
+          },
+          "intake": {
+            "$ref": "#/components/schemas/DashboardIntakeCountsResponse"
+          },
+          "pharmacy": {
+            "$ref": "#/components/schemas/DashboardPharmacyCountsResponse"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/DashboardOrderCountsResponse"
+          },
+          "inventory": {
+            "$ref": "#/components/schemas/DashboardInventoryCountsResponse"
+          },
+          "inbox": {
+            "$ref": "#/components/schemas/DashboardInboxCountsResponse"
+          },
+          "notifications": {
+            "$ref": "#/components/schemas/DashboardNotificationCountsResponse"
+          },
+          "newsletter": {
+            "$ref": "#/components/schemas/DashboardNewsletterCountsResponse"
+          },
+          "generatedAt": {
+            "type": "string"
+          },
+          "cacheTtlSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "alerts",
+          "intake",
+          "pharmacy",
+          "orders",
+          "inventory",
+          "inbox",
+          "notifications",
+          "newsletter",
+          "generatedAt",
+          "cacheTtlSeconds"
+        ]
+      },
+      "InboxHandoffResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "claimedBy": {
+            "type": "object",
+            "nullable": true
+          },
+          "claimedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "provider",
+          "claimedBy",
+          "claimedAt",
+          "requestedAt"
+        ]
+      },
+      "InboxConversationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "bot",
+              "waiting",
+              "claimed",
+              "closed"
+            ]
+          },
+          "rawStatus": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "object",
+            "nullable": true
+          },
+          "contactIdentity": {
+            "type": "string"
+          },
+          "emergencyFlag": {
+            "type": "boolean"
+          },
+          "lastInboundAt": {
+            "type": "string"
+          },
+          "lastOutboundAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastMessageSeq": {
+            "type": "number"
+          },
+          "handoff": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxHandoffResponse"
+              }
+            ]
+          },
+          "assigneeUserId": {
+            "type": "object",
+            "nullable": true
+          },
+          "sessionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "clientType": {
+            "type": "object",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "object",
+            "nullable": true
+          },
+          "userId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "rawStatus",
+          "channel",
+          "contactName",
+          "contactIdentity",
+          "emergencyFlag",
+          "lastInboundAt",
+          "lastOutboundAt",
+          "lastMessageSeq",
+          "assigneeUserId",
+          "sessionStatus",
+          "clientType",
+          "clientId",
+          "userId"
+        ]
+      },
+      "InboxConversationDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "bot",
+              "waiting",
+              "claimed",
+              "closed"
+            ]
+          },
+          "rawStatus": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "object",
+            "nullable": true
+          },
+          "contactIdentity": {
+            "type": "string"
+          },
+          "emergencyFlag": {
+            "type": "boolean"
+          },
+          "lastInboundAt": {
+            "type": "string"
+          },
+          "lastOutboundAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastMessageSeq": {
+            "type": "number"
+          },
+          "handoff": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InboxHandoffResponse"
+              }
+            ]
+          },
+          "assigneeUserId": {
+            "type": "object",
+            "nullable": true
+          },
+          "sessionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "clientType": {
+            "type": "object",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "object",
+            "nullable": true
+          },
+          "userId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "rawStatus",
+          "channel",
+          "contactName",
+          "contactIdentity",
+          "emergencyFlag",
+          "lastInboundAt",
+          "lastOutboundAt",
+          "lastMessageSeq",
+          "assigneeUserId",
+          "sessionStatus",
+          "clientType",
+          "clientId",
+          "userId"
+        ]
+      },
+      "InboxMessageResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversationSeq": {
+            "type": "number"
+          },
+          "seq": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "inbound",
+              "outbound"
+            ]
+          },
+          "senderType": {
+            "type": "string"
+          },
+          "senderUserId": {
+            "type": "object",
+            "nullable": true
+          },
+          "frameType": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "client",
+              "internal"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversationSeq",
+          "seq",
+          "direction",
+          "senderType",
+          "senderUserId",
+          "frameType",
+          "visibility",
+          "body",
+          "createdAt"
+        ]
+      },
+      "InboxNoteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversationSeq": {
+            "type": "number"
+          },
+          "seq": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "inbound",
+              "outbound"
+            ]
+          },
+          "senderType": {
+            "type": "string"
+          },
+          "senderUserId": {
+            "type": "object",
+            "nullable": true
+          },
+          "frameType": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "client",
+              "internal"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversationSeq",
+          "seq",
+          "direction",
+          "senderType",
+          "senderUserId",
+          "frameType",
+          "visibility",
+          "body",
+          "createdAt"
+        ]
+      },
       "PaginationMetaResponse": {
         "type": "object",
         "properties": {
@@ -12068,6 +14121,10 @@
           },
           "pagination": {
             "$ref": "#/components/schemas/PaginationMetaResponse"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "True when the response was served from a short-TTL cache."
           }
         },
         "required": [

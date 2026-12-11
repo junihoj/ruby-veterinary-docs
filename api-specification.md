@@ -349,13 +349,44 @@ Signature: the `X-Provider-Signature` header carries the hex HMAC-SHA256 of the 
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| `GET` | `/api/v1/admin/alerts` | Staff (`ops:read`) | Form submissions and bot escalations |
+| `GET` | `/api/v1/admin/alerts` | Staff (`ops:read`) | Operational alerts; filter by status, type, severity, and date; cursor paginated |
+| `GET` | `/api/v1/admin/alerts/:id` | Staff (`ops:read`) | Alert detail with safe source payload |
+| `POST` | `/api/v1/admin/alerts/:id/acknowledge` | Staff (`ops:alerts`) | Audited; open → acknowledged; 409 when resolved |
+| `POST` | `/api/v1/admin/alerts/:id/resolve` | Staff (`ops:alerts`) | Audited; open/acknowledged → resolved; idempotent |
+| `GET` | `/api/v1/admin/dashboard` | Staff (`ops:read`) | Live cross-context counts, served from a short-TTL cache (`meta.cached`) |
 | `GET` | `/api/v1/admin/notifications/deliveries` | Staff (`ops:read`) | Durable email deliveries; filter by status, template, correlation, and date; cursor paginated |
 | `POST` | `/api/v1/admin/notifications/deliveries/:id/retry` | Staff (`ops:read`) | Audited retry; re-renders stored context; no-op for `sent` rows |
-| `GET` | `/api/v1/admin/inbox/conversations` | Staff (`ops:inbox`) | Shared inbox state, concurrent agents supported |
-| `POST` | `/api/v1/admin/inbox/conversations/:id/claim` | Staff (`ops:inbox`) | Accept handover |
-| `POST` | `/api/v1/admin/inbox/conversations/:id/messages` | Staff (`ops:inbox`) | Agent reply |
+| `GET` | `/api/v1/admin/inbox/conversations` | Staff (`ops:read`) | Shared inbox (Telegram today; WhatsApp planned); filter by state, assignee, channel, search, and date |
+| `GET` | `/api/v1/admin/inbox/conversations/:id` | Staff (`ops:read`) | Metadata, open handoff, assignee, client link |
+| `GET` | `/api/v1/admin/inbox/conversations/:id/messages` | Staff (`ops:read`) | Message stream ordered by `conversation_seq` |
+| `POST` | `/api/v1/admin/inbox/conversations/:id/messages` | Staff (`ops:inbox`) | Audited staff reply; broadcast to the widget and mirrored to the provider |
+| `POST` | `/api/v1/admin/inbox/conversations/:id/claim` | Staff (`ops:inbox`) | Audited first-claim-wins; 409 `HANDOFF_ALREADY_CLAIMED` |
+| `POST` | `/api/v1/admin/inbox/conversations/:id/release` | Staff (`ops:inbox`) | Audited; clears the claim and returns the conversation to `waiting` |
+| `POST` | `/api/v1/admin/inbox/conversations/:id/close` | Staff (`ops:inbox`) | Audited; resolves the handoff and closes session + conversation |
+| `POST` | `/api/v1/admin/inbox/conversations/:id/notes` | Staff (`ops:inbox`) | Audited internal note (`visibility=internal`, never bridged) |
 | `GET` | `/api/v1/admin/audit-log` | Staff (`audit:read`) | Append-only platform audit trail, filterable by actor, action, entity, and time range (M8) |
+
+Alert state is Operations-owned. Raises are deduped by `dedupe_key` while the
+alert is `open` or `acknowledged`: a repeat increments `repeat_count`, advances
+`last_seen_at`, and escalates severity only upward. Alert types cover form
+arrivals, bot emergency/private-data/handoff signals, payment failures and
+rejected webhooks, pharmacy SLA breaches, low stock, dead email deliveries,
+dead outbox events, and failed subscription renewals. `ops:alerts` is granted to
+`receptionist` and `practice_manager`; `ops:read` remains the read grant.
+
+The dashboard aggregates live facade reads for alerts, intake, pharmacy, orders,
+inventory, inbox, notifications, and newsletter, cached under
+`ops:dashboard:v1` for `OPS_DASHBOARD_CACHE_SECONDS` (30 by default). No
+snapshot table exists; the deferral trigger is p95 aggregation latency above
+300 ms or any source table above 100k rows.
+
+Inbox admin state is derived: `bot` (no open handoff), `waiting` (open handoff
+`requested`), `claimed` (open handoff `claimed` or `human_active`), and
+`closed` (closed/blocked, with the raw status exposed separately). `web_chat`
+is presented as `web`; filters accept both. Staff replies and notes share one
+`conversation_seq` allocator with inbound chat, so REST and Telegram observe the
+same ordering. Telegram `/claim`, `/close`, and `/note` call the same
+application handlers as the REST API.
 
 Every successful or failed staff write is recorded in `operations.audit_log`
 with the actor, role snapshot, action, entity, request id, salted IP hash, and a

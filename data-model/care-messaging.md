@@ -34,7 +34,7 @@ The Care Messaging context owns:
 - Rate limits and daily AI spend caps enforced at the API boundary
 - Provider thread tracking (one thread per conversation per provider)
 
-It does **not** own appointment records (raises events to Care Coordination on handover intent), client pet data, or the AI knowledge base (that lives in `ai_kb`). Message bodies may contain clinical context; retention and access follow clinic policy and the audit requirements in Notifications/Operations.
+It does **not** own appointment records (raises events to Care Coordination on handoff intent), client pet data, or the AI knowledge base (that lives in `ai_kb`). Message bodies may contain clinical context; retention and access follow clinic policy and the audit requirements in Notifications/Operations.
 
 ---
 
@@ -42,7 +42,7 @@ It does **not** own appointment records (raises events to Care Coordination on h
 
 | Aggregate | Root | Notes |
 |-----------|------|-------|
-| Conversation | `conversations` | Messages, chat sessions, handover state, and provider threads move together |
+| Conversation | `conversations` | Messages, chat sessions, handoff state, and provider threads move together |
 
 ---
 
@@ -65,6 +65,7 @@ Generalized from the original WhatsApp-only model. One row per contact identity 
 | direction | text | no | `inbound` \| `outbound` (thread direction semantics) |
 | status | text | no | `bot_active` \| `awaiting_handover` \| `human_active` \| `closed` \| `blocked` |
 | emergency_flag | boolean | no | DEFAULT false; true when panic keywords detected |
+| last_message_seq | bigint | no | DEFAULT 0; conversation-level allocator for the shared admin stream |
 | last_inbound_at | timestamptz | no | |
 | last_outbound_at | timestamptz | yes | |
 | created_at | timestamptz | no | DEFAULT `now()` |
@@ -78,7 +79,8 @@ Generalized from the original WhatsApp-only model. One row per contact identity 
 **Invariants**
 
 - Panic detection sets `emergency_flag` and priority queue ordering immediately.
-- A conversation in `human_active` never auto-resumes bot replies until handover closes.
+- A conversation in `human_active` never auto-resumes bot replies until handoff closes.
+- `last_message_seq` allocates `inbox_messages.conversation_seq` atomically with the message insert, so REST, Telegram, and the bot share one total order.
 - `wa_phone_number` and `contact_phone` are nullable legacy columns retained for backward compatibility; new web chat and Telegram conversations leave them null.
 
 ## messaging.chat_sessions
@@ -113,7 +115,7 @@ A web or mobile chat session tied to a conversation. Carries an opaque token (ha
 
 ## messaging.inbox_messages
 
-Extended from the original WhatsApp-only model. Now includes session-scoped sequence numbers, frame type classification, and AI citations. One unified stream for bot, staff, and system messages so handover is chronologically coherent.
+Extended from the original WhatsApp-only model. Now includes session-scoped sequence numbers, frame type classification, and AI citations. One unified stream for bot, staff, and system messages so handoff is chronologically coherent.
 
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
@@ -121,9 +123,11 @@ Extended from the original WhatsApp-only model. Now includes session-scoped sequ
 | conversation_id | uuid | no | FK → `conversations.id` |
 | session_id | uuid | yes | FK → `chat_sessions.id`; null for provider-native messages (Telegram/WhatsApp with no web session) |
 | seq | bigint | yes | Per-session monotonic sequence number; null when `session_id` is null |
-| frame_type | text | yes | `token` \| `staff_message` \| `handoff` \| `system`; null for legacy rows |
+| conversation_seq | bigint | yes | Conversation-level order for the shared admin inbox; unique with `conversation_id` |
+| frame_type | text | yes | `token` \| `staff_message` \| `handoff` \| `system` \| `note`; null for legacy rows |
+| visibility | text | no | `client` \| `internal`; DEFAULT `client`. Notes are always `internal` |
 | direction | text | no | `inbound` \| `outbound` |
-| sender_type | text | no | `owner` \| `bot` \| `staff` |
+| sender_type | text | no | `visitor` \| `owner` \| `bot` \| `staff` \| `system` |
 | sender_user_id | uuid | yes | Cross-schema ref by id for staff sends |
 | body_text | text | no | Plain text (rich media referenced separately) |
 | media_object_key | text | yes | SeaweedFS key for media; never inline bytes |
@@ -139,15 +143,18 @@ Extended from the original WhatsApp-only model. Now includes session-scoped sequ
 
 - `uq_inbox_messages_dedupe` unique on `(dedupe_key)`
 - `uq_inbox_messages_session_seq` unique on `(session_id, seq)` WHERE `session_id IS NOT NULL AND seq IS NOT NULL`
+- `ix_inbox_messages_conversation_seq` unique on `(conversation_id, conversation_seq)`
 - `ix_inbox_messages_conversation` on `(conversation_id, created_at)`
 
 **Invariants**
 
 - `seq` is per-session monotonic; allocated atomically with the session's `last_seq`.
+- `conversation_seq` is allocated atomically with `conversations.last_message_seq` in the same transaction as the insert, so concurrent writers cannot collide.
+- Admin reads page by `conversation_seq`; client replay filters `visibility = 'client'` and provider bridging never sends `internal` notes.
 - Replay queries: `WHERE session_id = $1 AND seq > $last_seen_seq AND created_at > now() - interval $ttl`.
 - Expired session messages are deleted by the `ChatSessionSweeper`; the session row becomes `expired` so reconnect can receive the `expired` frame.
 - Provider retries dedupe on `dedupe_key`; duplicates never double-post.
-- Bot and staff messages share one stream so handover is chronological.
+- Bot and staff messages share one stream so handoff is chronological.
 
 ## messaging.provider_threads
 
@@ -228,13 +235,13 @@ Tracks AI usage per calendar day for rate limiting and cost control. Atomic upse
 - When `requests >= CHAT_DAILY_REQUEST_CAP` or `completion_tokens >= CHAT_DAILY_TOKEN_CAP`, the API returns a `CAP_REACHED` error and no further AI calls are made for the day.
 - Cap values are environment-configured (`CHAT_DAILY_REQUEST_CAP`, `CHAT_DAILY_TOKEN_CAP`).
 
-## messaging.handover_sessions
+## messaging.handoff_sessions
 
-Extended from the original model to include the provider and provider thread. Tracks the lifecycle of a handoff from request through claim to resolution.
+Extended from the original model to include the provider and provider thread. Tracks the lifecycle of a handoff from request through claim to resolution. (M10 renamed the table from `handover_sessions`; rows, constraints, and indexes were preserved.)
 
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
-| id | uuid | no | PK; serialised `hnd_…` |
+| id | uuid | no | PK; serialised `hof_…` |
 | conversation_id | uuid | no | FK → `conversations.id` |
 | provider | text | no | `telegram` \| `whatsapp`; the provider handling this handoff |
 | provider_thread_id | text | yes | FK by value → `provider_threads.provider_thread_id` where provider matches |
@@ -246,19 +253,19 @@ Extended from the original model to include the provider and provider thread. Tr
 | resolved_at | timestamptz | yes | |
 | closed_at | timestamptz | yes | |
 | closed_reason | text | yes | |
-| appointment_request_id | uuid | yes | Cross-schema ref by id when handover produced a booking intent |
+| appointment_request_id | uuid | yes | Cross-schema ref by id when handoff produced a booking intent |
 | created_at | timestamptz | no | DEFAULT `now()` |
 
 **Indexes**
 
-- `ix_handover_open` on `(status, requested_at)` WHERE `status IN ('requested', 'claimed')`
+- `ix_handoff_open` on `(status, requested_at)` WHERE `status IN ('requested', 'claimed')`
 
 **Invariants**
 
-- One active handover per conversation at a time.
-- Concurrent claim attempts: first claim wins (`claimed_by` set atomically via `UPDATE ... WHERE claimed_by IS NULL`).
-- Bot pauses for the conversation while a handover session is open.
-- `provider` and `provider_thread_id` are set when the handover is created; the `MessagingProviderPort` adapter creates the external resource.
+- One active handoff per conversation at a time.
+- Concurrent claim attempts: exactly one wins via a single conditional `UPDATE ... WHERE status = 'requested'`; losers receive `409 HANDOFF_ALREADY_CLAIMED`.
+- Bot pauses for the conversation while a handoff session is open.
+- `provider` and `provider_thread_id` are set when the handoff is created; the `MessagingProviderPort` adapter creates the external resource.
 
 ## messaging.bot_rules
 
@@ -333,7 +340,7 @@ Repurposed from the original numbered-menu bot. Now used exclusively for determi
                        │
                ┌───────▼──────────┐
                │ staff claims     │
-               │ handover session │
+               │ handoff session  │
                │ status: claimed  │
                └───────┬──────────┘
                        │
@@ -345,7 +352,7 @@ Repurposed from the original numbered-menu bot. Now used exclusively for determi
               ┌────────┼────────┐
               │                 │
       staff resolves     visitor disconnects
-      handover           or session expires
+      handoff            or session expires
               │                 │
       ┌───────▼──┐      ┌──────▼──────────┐
       │ closed   │      │ expired         │
@@ -366,7 +373,7 @@ Repurposed from the original numbered-menu bot. Now used exclusively for determi
 - **AI-only sessions**: expire `CHAT_SESSION_TTL_MINUTES` after `last_activity_at` (default: 45 min).
 - **Handoff sessions**: expire `CHAT_HANDOFF_RETENTION_HOURS` after `last_activity_at` (default: 24 hours).
 - **Reconnect after TTL**: the server sends an `expired` WebSocket frame with clinic phone number and hours; the session is not revived. The client must start a new session.
-- **Expired session cleanup**: the sweeper deletes the session's `inbox_messages`, marks `chat_sessions.status = 'expired'` and resets `last_seq` (the row is retained so a reconnect receives the `expired` frame); open `handover_sessions` resolve as `expired`, and the Telegram forum topic closes if a provider thread exists.
+- **Expired session cleanup**: the sweeper deletes the session's `inbox_messages`, marks `chat_sessions.status = 'expired'` and resets `last_seq` (the row is retained so a reconnect receives the `expired` frame); open `handoff_sessions` resolve as `expired`, and the Telegram forum topic closes if a provider thread exists.
 
 ---
 
@@ -375,10 +382,10 @@ Repurposed from the original numbered-menu bot. Now used exclusively for determi
 | Direction | Reference |
 |-----------|-----------|
 | → AI Assistant | AI bot retrieves from `ai_kb` when a message passes emergency/PII classification; the Messaging context calls the `ai-assistant` module via its public facade |
-| → Notifications | `EmergencyDetected`, `HandoverRequested` raise alerts |
-| → Care Coordination | handover may create intent → appointment request via events |
+| → Operations | `EmergencyDetected`, `PrivateDataDetected`, `HandoffRequested`, and `ChatMessageReceived` are consumed to raise alerts and drive the shared inbox |
+| → Care Coordination | handoff may create intent → appointment request via events |
 | → Client & Patient | optional client correlation by phone or signed-in user id |
-| → Operations | inbox UI reads `conversations` / `inbox_messages` / `handover_sessions` via public module |
+| → Operations (reads) | inbox APIs and handlers live in Care Messaging; Operations only reads `getHandoffCounts()` for the dashboard |
 | → Identity | `user_id` cross-reference for authenticated sessions; `ChatSessionGuard` validates both cookie tokens and JWT bearers |
 
 ---
@@ -389,7 +396,7 @@ Repurposed from the original numbered-menu bot. Now used exclusively for determi
 |----------|-------------|
 | `ai-assistant.md` | AI knowledge base schema invoked by the bot |
 | `../domain-model.md` | Care Messaging domain |
-| `../domain-events.md` | `EmergencyDetected`, `HandoverRequested/Accepted`, `ChatSessionExpired` |
+| `../domain-events.md` | `EmergencyDetected`, `HandoffRequested/Accepted`, `ChatSessionExpired` |
 | `../api-specification.md` | WebSocket handshake, chat REST endpoints, admin inbox APIs |
 | `../architectural-decision-record.md` | ADR-0017 hybrid messaging + AI assistant decision; ADR-0008 amended |
 | `../prd.md` | M6 messaging requirements |

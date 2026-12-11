@@ -91,11 +91,11 @@ The clinical guardrail that sits inside checkout. This domain is small but carri
 
 ### Care Messaging
 
-The WhatsApp front door: automated triage with a guaranteed path to a human.
+The omnichannel front door: automated triage with a guaranteed path to a human.
 
-**Owns:** WhatsApp conversations through the verified Business API, keyword auto-responder rules, panic-keyword detection for emergency routing, numbered pre-screening menus, bot-to-human handover state, out-of-hours schedules and away-message flows, the central shared inbox used by multiple receptionists.
+**Owns:** Web, mobile, Telegram (and future WhatsApp) conversations, deterministic safety classifiers, AI-assisted triage, provider-neutral handoff state, and the shared inbox used by multiple receptionists. Telegram is a provider transport, not the inbox model.
 
-**Key Entities:** Conversation, BotRule, MenuFlow, HandoverSession, BusinessHoursProfile, InboxMessage
+**Key Entities:** Conversation, BotRule, MenuFlow, HandoffSession, BusinessHoursProfile, InboxMessage
 
 ### Client & Patient Records
 
@@ -125,9 +125,9 @@ The delivery layer for everything the system needs to tell someone.
 
 The staff-facing control surface.
 
-**Owns:** Admin alert dashboard, shared inbox presentation (consuming Care Messaging), catalog and price maintenance tools, content publishing tools, prescription review queue presentation, reporting views.
+**Owns:** Operational alert state (dedupe, acknowledgement, resolution), the live operations dashboard, the append-only audit trail, idempotency/outbox support, and operational monitoring scans.
 
-**Key Entities:** DashboardView, AuditLog
+**Key Entities:** Alert, AuditLog, DashboardPreference
 
 ---
 
@@ -161,8 +161,8 @@ The staff-facing control surface.
       | Notifications  |<---- (alerts from every domain)
       +----------------+
 
-      Care Messaging  --->  Notifications + Care Coordination (human handover)
-      Operations      --->  reads every domain, writes only through them
+      Care Messaging  --->  Notifications + Care Coordination (human handoff)
+      Operations      --->  reads every domain through facades; owns alert + audit state
 ```
 
 Dependency rules:
@@ -171,7 +171,7 @@ Dependency rules:
 - Pharmacy Authorisation reads patient data but never writes commerce state; the decision flows back as an event
 - Publishing references Clinic Content (staff profiles) read-only
 - Notifications is a leaf: nothing depends on it, and it may be degraded without blocking a core flow
-- Operations reads through each domain's public interface; it is never a data owner
+- Operations reads through each domain's public interface; it owns only alert, audit, and idempotency/outbox state
 
 ---
 
@@ -182,8 +182,9 @@ The full catalog with publisher/subscriber assignments lives in `domain-events.m
 - `AppointmentRequested`, `IntakeSubmitted` (Care Coordination)
 - `OrderPlaced`, `PaymentCaptured`, `OrderFulfilled` (Commerce)
 - `PrescriptionRequested`, `PrescriptionApproved`, `PrescriptionRejected` (Pharmacy Authorisation)
-- `EmergencyDetected`, `HandoverRequested`, `HandoverAccepted` (Care Messaging)
-- `AlertRaised` (Notifications, consumed by Operations)
+- `EmergencyDetected`, `HandoffRequested`, `HandoffAccepted`, `HandoffClosed`, `ChatMessageReceived` (Care Messaging)
+- `AlertRaised` (Operations-persisted alerts; Notifications dead letters are mapped in)
+- `OutboxEventDead` (shared integration; raises `outbox_dead`)
 
 ---
 
@@ -194,7 +195,7 @@ The full catalog with publisher/subscriber assignments lives in `domain-events.m
 | Order | `Order` | Contains order lines, fulfilment, payment reference; strongly consistent |
 | Prescription | `PrescriptionRequest` | Decision history is append-only and audited |
 | Appointment | `AppointmentRequest` | Status lifecycle from submitted to triaged |
-| Conversation | `Conversation` | Messages, menu state, and handover state move together |
+| Conversation | `Conversation` | Messages, menu state, and handoff state move together |
 | Product | `Product` | Variants, grouped members, composite slots, and download files belong to it; stock is per-variant |
 | Client | `Client` | Pets and history belong to it |
 | Article | `Article` | Body, SEO metadata, and category links publish together |

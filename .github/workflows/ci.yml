@@ -128,3 +128,18 @@ jobs:
               sys.exit(f'{len(failures)} broken local Markdown link(s)')
           print('Local Markdown links OK')
           PY
+
+      - name: Retired future contracts stay retired
+        run: |
+          if [ -e openapi/future/admin-operations.yaml ]; then
+            echo "openapi/future/admin-operations.yaml must not exist; operations is live in openapi/operations.yaml" >&2
+            exit 1
+          fi
+          if grep -r "future/admin-operations.yaml" --include="*.md" --include="*.yaml" openapi/ ./*.md; then
+            echo "Retired future/admin-operations.yaml is still referenced" >&2
+            exit 1
+          fi
+          grep -q "/admin/dashboard:" openapi/operations.yaml
+          grep -q "/admin/alerts:" openapi/operations.yaml
+          grep -q "/admin/inbox/conversations:" openapi/operations.yaml
+          echo "Operations contract is live"

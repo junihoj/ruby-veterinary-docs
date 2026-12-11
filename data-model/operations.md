@@ -40,6 +40,7 @@ It does **not** own business objects. Orders, prescriptions, articles, and produ
 | Aggregate | Root | Notes |
 |-----------|------|-------|
 | Audit | `audit_log` | Append-only |
+| Alert | `alerts` | Deduped operational alert state; single writer (Operations) |
 | Dashboard | `dashboard_preferences` | Per-user UI state |
 | Idempotency | `idempotency_keys` | Replay + dedupe store |
 | Outbox | `outbox_events` | Transactional integration-event queue |
@@ -62,6 +63,47 @@ It does **not** own business objects. Orders, prescriptions, articles, and produ
 **Indexes**
 
 - `uq_dashboard_prefs_user` unique on `(staff_user_id)`
+
+## alerts
+
+Operational alert state (M10). Business contexts emit facts; Operations raises,
+acknowledges, and resolves alerts — no other schema writes this table.
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `alr_.` |
+| type | text | no | Stable taxonomy (`form_appointment_request`, `bot_emergency`, `payment_failed`, `pharmacy_sla_breach`, `low_stock`, `notification_dead`, `outbox_dead`, ...) |
+| severity | text | no | `info`, `warning`, `critical` |
+| status | text | no | `open`, `acknowledged`, `resolved` |
+| title | text | no | Short staff-facing title |
+| summary | text | no | Human-readable latest detail |
+| source_type | text | no | Owning resource, e.g. `appointment_request`, `conversation`, `payment` |
+| source_id | text | no | Owning business id; no cross-schema FK |
+| dedupe_key | text | no | Stable key for the alert condition |
+| payload | jsonb | yes | Safe structured detail; never message bodies or secrets |
+| repeat_count | integer | no | 0 on insert; incremented on repeats |
+| first_seen_at | timestamptz | no | First occurrence |
+| last_seen_at | timestamptz | no | Most recent repeat |
+| created_at | timestamptz | no | |
+| acknowledged_by | uuid | yes | Cross-schema staff user id |
+| acknowledged_at | timestamptz | yes | Set with the actor |
+| resolved_by | uuid | yes | Cross-schema staff user id |
+| resolved_at | timestamptz | yes | Set with the actor |
+
+**Indexes**
+
+- `uq_alerts_open_dedupe` unique on `(dedupe_key)` where `status in ('open','acknowledged')` (partial; raw migration SQL)
+- `ix_alerts_status_severity_created` on `(status, severity, created_at desc)`
+- `ix_alerts_type_created` on `(type, created_at desc)`
+- `ix_alerts_source` on `(source_type, source_id)`
+- `ix_alerts_open_created` on `(created_at desc)` where `status in ('open','acknowledged')`
+
+**Invariants**
+
+- A repeat never creates a second open row; it increments `repeat_count`, advances `last_seen_at`, refreshes summary/payload, and escalates severity only upward
+- Resolving frees the dedupe key, so a later occurrence opens a fresh alert
+- Acknowledging a resolved alert is a conflict; resolving is idempotent
+- `payload` never contains message bodies, tokens, card data, or raw webhook bodies
 
 ## audit_log
 
@@ -178,7 +220,7 @@ database-idempotent.
 
 ## dashboard_snapshots (deferred)
 
-Reserved for pre-aggregated daily metrics if dashboard queries ever breach latency budgets. Empty until measured need; creation requires an ADR touch in `dashboard` docs and this file.
+Reserved for pre-aggregated daily metrics if dashboard queries ever breach latency budgets. The live dashboard is assembled from public facade reads and cached for `OPS_DASHBOARD_CACHE_SECONDS` (30 by default); no snapshot table exists. Creation is triggered by p95 aggregation latency above 300 ms over a rolling window, or any source table exceeding 100k rows.
 
 ---
 
@@ -188,7 +230,8 @@ Reserved for pre-aggregated daily metrics if dashboard queries ever breach laten
 |-----------|-----------|
 | → All contexts | Reads through public modules only |
 | → Identity | `actor_user_id`, `staff_user_id` |
-| ← Notifications | Alert stream consumed for admin alert dashboard |
+| ← All contexts | Events consumed to raise/refresh alerts (Operations owns alert state) |
+| ← Notifications | Dead-letter deliveries raise `notification_dead` |
 
 ---
 

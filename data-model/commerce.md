@@ -115,6 +115,7 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | currency | char(3) | no | ISO 4217 |
 | stock_quantity | integer | no | Default 0 |
 | stock_reserved | integer | no | Default 0; held during checkout |
+| low_stock_threshold | integer | yes | Per-variant low-stock override; null uses `LOW_STOCK_DEFAULT_THRESHOLD` (default 5) |
 | weight_grams | integer | yes | Shipping calc; null for virtual/downloadable items |
 | is_default | boolean | no | Default selection on PDP |
 | active | boolean | no | |
@@ -125,10 +126,12 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 
 - `uq_product_variants_sku` unique on `(sku)`
 - `ix_product_variants_product` on `(product_id, active)`
+- `ix_product_variants_low_stock` on `(active, stock_quantity)`
 
 **Invariants**
 
-- Available stock = `stock_quantity - stock_reserved`; never negative
+- Available stock = `stock_quantity - stock_reserved`; clamped at zero for low-stock evaluation
+- Low stock when available ≤ `coalesce(low_stock_threshold, LOW_STOCK_DEFAULT_THRESHOLD)` on an active variant; a per-variant override wins
 - `STOCK_CHANGED` at checkout when available stock dropped since quote
 - Virtual and downloadable variants carry no weight
 
