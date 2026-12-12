@@ -72,7 +72,9 @@ It does **not** write commerce order state; decisions flow back as events (`Pres
 
 - Every Rx order line maps to exactly one open or decided request (idempotent per order + pet + line set at placement)
 - `veterinarian_user_id` must reference a user with the veterinarian role at decision time
-- Status transitions: `pending → approved | rejected | queried`; `queried → approved | rejected`; terminal states never reopen (corrections are new decisions + audit events)
+- Status transitions: `pending → approved | rejected | queried | cancelled`; `queried → approved | rejected | cancelled`; terminal states never reopen (corrections are new decisions + audit events)
+- **Decision expiry (M11):** the hourly `operations.commerce.rx-decision-expiry` job cancels `pending`/`queried` requests older than `RX_DECISION_WINDOW_DAYS`; Commerce then cancels the order and releases stock (`OrderCancelled` reason `prescription_decision_expired`)
+- **Approve then pay (M11):** checkout creates the request and the order `awaiting_prescription` with no payment; when every request on the order is approved, Commerce moves the order to `awaiting_payment` and issues the hosted payment link
 
 ## prescription_decisions
 
@@ -105,8 +107,8 @@ Append-only audit mirroring every decision and privileged read touchpoint for pr
 | id | uuid | no | PK |
 | prescription_request_id | uuid | no | FK → `prescription_requests.id` |
 | actor_user_id | uuid | no | Cross-schema ref by id |
-| action | text | no | `viewed`, `decision_recorded`, `queue_claimed`, `exported` |
-| detail_json | jsonb | yes | Non-sensitive context (request id, ip hash) |
+| action | text | no | `viewed`, `decision_recorded`, `queue_claimed`, `exported`, `client_responded` |
+| detail_json | jsonb | yes | Non-sensitive context (request id, response id, ip hash) |
 | request_id | text | yes | API requestId for correlation |
 | created_at | timestamptz | no | |
 
@@ -114,6 +116,29 @@ Append-only audit mirroring every decision and privileged read touchpoint for pr
 
 - Insert-only; retained beyond business data per clinic policy
 - Export/view actions are logged where staff access prescription content
+- `client_responded` records an owner answer without storing the body in the audit row
+
+## prescription_responses (M11)
+
+Owner answers to a `queried` request. Insert-only; the message body lives only here.
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `rxr_…` |
+| prescription_request_id | uuid | no | FK → `prescription_requests.id` |
+| user_id | uuid | no | Cross-schema ref by id — must equal the request owner |
+| body | text | no | Length-limited owner text |
+| created_at | timestamptz | no | |
+
+**Indexes**
+
+- `ix_rx_responses_request` on `(prescription_request_id, created_at)`
+
+**Invariants**
+
+- Accepted only while the request is `queried`; querying does not reopen a decided request
+- Writing a response appends an `rx_audit_log` row (`client_responded`) and publishes `PrescriptionOwnerResponded` with ids only (never the body)
+- The staff queue/detail exposes responses and `latestResponseAt`
 
 ## patient_associations
 

@@ -528,6 +528,71 @@ state when escalation/paging or bulk acknowledgement becomes necessary. Add
 WhatsApp as another `MessagingProviderPort` adapter without changing the inbox
 model.
 
+## ADR-0019 - Approve-Then-Pay, Hosted Paystack Checkout, Refunds, Durable Subscriptions, and Fulfilment State Machine
+
+**Status:** Accepted (M11)
+
+### Context
+
+The M3a/M3b commerce path charged immediately at checkout and treated an Rx
+order as "paid but held". That violated the clinical guardrail: money could move
+before a veterinarian approved the prescription. It also relied on GBP constants,
+an in-process subscription timer, no refund ledger, and a fulfilment status set
+that could not express packing, pickup verification, or transition history. The
+owner has chosen Paystack and NGN; the catalogue price list, VAT, and shipping
+fee remain owner inputs for the release gate.
+
+### Decision
+
+1. **Approve then pay is the only Rx path.** Checkout creates the order
+   `awaiting_prescription` with **no payment row and no provider session**. When
+   every prescription request on the order is approved, Commerce claims
+   `awaiting_prescription → awaiting_payment`, extends the reservation window by
+   `RX_PAYMENT_WINDOW_HOURS`, creates a pending payment session, and emits
+   `OrderPaymentLinkIssued`. There is no charge before clinical authorisation.
+2. **`awaiting_payment` is first-class.** It means "approved, link issued,
+   waiting for payment". Both `pending_payment` and `awaiting_payment` are
+   payable and expire via the 15-minute order-payment-expiry job.
+3. **Hosted checkout only, Paystack/NGN.** `PaymentGatewayPort` has mock and
+   Paystack adapters. The API creates sessions server-side, stores provider
+   references, and verifies `x-paystack-signature` (HMAC-SHA512) for Paystack or
+   the generic `X-Provider-Signature` (HMAC-SHA256) for the mock. Amounts cross
+   the boundary in minor units; provider amounts are never trusted and are
+   compared with the stored payment. The mock is refused in production; missing
+   Paystack config fails boot.
+4. **Money is configuration.** Currency (default `NGN`), VAT percentage, and flat
+   shipping fee are validated env config. Historical GBP rows keep their stored
+   currency. Catalogue re-pricing is an owner-approved data migration, not a
+   side effect of deployment.
+5. **Refunds and cancellations use a ledger.** Every refund is a
+   `payment_refunds` row created `pending`, converged by the API response or a
+   provider webhook, and applied to payment/order totals transactionally.
+   Cancellation of unpaid orders releases the reservation; paid/fulfilling orders
+   go through the ledger; fulfilled orders are refused. Restock is explicit.
+6. **Subscriptions run on pg-boss.** `operations.commerce.subscriptions.renew`
+   claims due rows with a unique `(subscription_id, period)` ledger and a
+   deterministic order idempotency key, charges the stored authorization, and
+   enters a configured dunning schedule. Subscription creation requires a stored
+   method from a paid source order and consent; Rx products are rejected.
+7. **Fulfilment is an explicit state machine.** `ship` and `pickup` have distinct
+   paths (no `handed_over` ambiguity); every transition writes one append-only
+   `fulfilment_events` row and the order moves to `fulfilling`/`fulfilled`
+   accordingly. Digital completes on capture.
+
+### Consequences
+
+- Rx checkout has a distinct post-approval payment step; clients receive the
+  payment link by email and see `paymentUrl` on the order.
+- Webhook handling is provider-normalised and amount-aware; unknown references
+  and mismatches are acknowledged but never applied, and Operations alerts.
+- Expiry jobs (`rx-decision-expiry`, `order-payment-expiry`) and the hourly
+  reconciliation job make missed webhooks and abandoned holds self-healing.
+- New permissions `orders:read`/`orders:write`; admin order, refund, and
+  fulfilment endpoints are audited and idempotent.
+- The production release remains blocked until the owner supplies the NGN price
+  list, confirmed VAT rate, flat shipping fee, and Paystack NGN merchant
+  confirmation.
+
 ---
 
 # ADR Governance

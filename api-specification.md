@@ -447,6 +447,67 @@ When an external dependency fails, endpoints degrade rather than erroring into a
 
 ---
 
+# M11 — Commerce Correctness (NGN, Paystack, refunds, fulfilment, subscriptions)
+
+## Currency and payment provider
+
+- New money is denominated in `CLINIC_CURRENCY` (default `NGN`); amounts are decimal strings with two places.
+- Payment is hosted checkout via Paystack in production; the API never receives card data. `PAYMENT_PROVIDER=mock` is dev/test only and refused at production boot.
+- Historical GBP orders/payments are returned with their stored currency; they are never rewritten.
+- `POST /checkout` with Rx lines returns `awaiting_prescription` and **no `paymentUrl`**; the link is issued after approval (`awaiting_payment`).
+
+## Order statuses
+
+`pending_payment | awaiting_prescription | awaiting_payment | paid | fulfilling | fulfilled | cancelled | refunded`
+
+`prescriptionStatus` on an order is `pending | queried | approved | rejected | null`.
+`fulfilment.status` is `pending | packed | shipped | delivered | ready_for_pickup | picked_up | cancelled`.
+
+## Endpoints
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/v1/admin/orders` | `orders:read` | Filters: status, fulfilmentStatus, method, paymentStatus, userId, hasRx, hasRefunds, from, to; cursor-paginated |
+| GET | `/api/v1/admin/orders/{id}` | `orders:read` | Items, payment, refunds, fulfilments, fulfilment events, prescription status |
+| POST | `/api/v1/admin/orders/{id}/cancel` | `orders:write` | Body `{ reason, restock? }`; `409 ORDER_NOT_CANCELLABLE` for fulfilled orders; audited |
+| POST | `/api/v1/admin/orders/{id}/refunds` | `orders:write` | Body `{ amount?, reason, restock? }`; **`Idempotency-Key` required**; `422 REFUND_EXCEEDS_CAPTURED` / `PAYMENT_NOT_CAPTURED`; `503 DEPENDENCY_UNAVAILABLE` keeps the ledger row `failed`; audited |
+| GET | `/api/v1/admin/fulfilments` | `orders:read` | Queue filters: status, method, orderStatus; includes composite pick lists |
+| POST | `/api/v1/admin/fulfilments/{id}/transitions` | `orders:write` | Body `{ to, carrier?, trackingNumber?, trackingUrl?, collectedBy?, pickupVerified?, note? }`; `409 INVALID_FULFILMENT_TRANSITION`; audited |
+| POST | `/api/v1/prescriptions/{id}/responses` | authenticated owner | Body `{ body }`; only while `queried`; foreign/unknown → `404`; not queried → `409`; audited `client_responded` |
+
+## Subscription changes
+
+`POST /subscriptions` accepts `{ variantId, frequency, petId?, sourceOrderId?, consent? }`:
+
+- `422 SUBSCRIPTION_NOT_ALLOWED_FOR_RX` for prescription products (never auto-refilled).
+- `422 PAYMENT_METHOD_REQUIRED` when no stored authorization can be established (production requires a paid source order with a provider authorization; the mock accepts a deterministic test authorization).
+- `PATCH /subscriptions/{id}` resume requires a stored authorization and schedules a future order.
+
+## Webhook behaviour
+
+`POST /api/v1/webhooks/payments`:
+
+- Signature verification is adapter-specific (Paystack HMAC-SHA512 / mock HMAC-SHA256). Failure → `401 INVALID_SIGNATURE`.
+- Malformed bodies are acknowledged and ignored; unknown references are acknowledged and raise an Operations alert (`unknown_reference`).
+- A provider amount/currency mismatch is **never applied**; it is acknowledged and raised as `amount_mismatch` (critical).
+- Duplicate provider event ids acknowledge without replaying side effects.
+
+## Permissions matrix (M11)
+
+| Permission | practice_manager | receptionist | veterinarian | vet_technician |
+|---|---|---|---|---|
+| `orders:read` | ✓ | ✓ | ✓ | ✓ |
+| `orders:write` | ✓ | ✓ | — | ✓ |
+
+`catalog:publish` and `staff:admin` remain deferred to M12/M13.
+
+## Contract corrections
+
+- `POST /cart/items` for an Rx line without its pet is `422 PET_REQUIRED_FOR_PRESCRIPTION` (not a generic 400).
+- `OrderResponse` adds `paymentUrl`, `hasRxLines`, `reservationExpiresAt`, `refundedTotal`; `PaymentResponse` adds `checkoutUrl`, `refundedAmount`; `FulfilmentResponse` adds tracking/pickup timestamps; `QuoteResponse` adds advisory `checkoutBlockers`.
+
+---
+
 # Acceptance Criteria
 
 - Every resource in `domain-model.md` has documented endpoints or is explicitly internal

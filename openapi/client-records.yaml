@@ -940,10 +940,22 @@ components:
     AdminCreateDownloadFileDto:
       type: object
       properties: {}
+    CancelAdminOrderDto:
+      type: object
+      properties: {}
+    RefundAdminOrderDto:
+      type: object
+      properties: {}
+    FulfilmentTransitionDto:
+      type: object
+      properties: {}
     ApprovePrescriptionDto:
       type: object
       properties: {}
     PrescriptionReasonDto:
+      type: object
+      properties: {}
+    PrescriptionResponseDto:
       type: object
       properties: {}
     UpdateDocumentBodyDto:
@@ -1724,6 +1736,22 @@ components:
         - quantity
         - unitPrice
         - lineTotal
+    CheckoutBlockerResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        lineId:
+          type: object
+          nullable: true
+        petId:
+          type: object
+          nullable: true
+      required:
+        - code
+        - message
     QuoteResponse:
       type: object
       properties:
@@ -1743,6 +1771,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QuoteLineResponse"
+        checkoutBlockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckoutBlockerResponse"
       required:
         - fulfilmentMethod
         - currency
@@ -1751,6 +1783,7 @@ components:
         - shippingTotal
         - grandTotal
         - lines
+        - checkoutBlockers
     ShippingAddressResponse:
       type: object
       properties:
@@ -1823,10 +1856,30 @@ components:
         trackingNumber:
           type: object
           nullable: true
+        trackingUrl:
+          type: object
+          nullable: true
         pickupCode:
           type: object
           nullable: true
+        collectedBy:
+          type: object
+          nullable: true
+        pickupVerified:
+          type: boolean
         estimatedReadyAt:
+          type: object
+          nullable: true
+        packedAt:
+          type: object
+          nullable: true
+        shippedAt:
+          type: object
+          nullable: true
+        readyAt:
+          type: object
+          nullable: true
+        pickedUpAt:
           type: object
           nullable: true
         completedAt:
@@ -1838,8 +1891,15 @@ components:
         - status
         - carrier
         - trackingNumber
+        - trackingUrl
         - pickupCode
+        - collectedBy
+        - pickupVerified
         - estimatedReadyAt
+        - packedAt
+        - shippedAt
+        - readyAt
+        - pickedUpAt
         - completedAt
     PaymentResponse:
       type: object
@@ -1857,7 +1917,15 @@ components:
         gatewayPaymentRef:
           type: object
           nullable: true
+        checkoutUrl:
+          type: object
+          nullable: true
+        refundedAmount:
+          type: string
         failureCode:
+          type: object
+          nullable: true
+        failureReason:
           type: object
           nullable: true
         capturedAt:
@@ -1870,7 +1938,10 @@ components:
         - amount
         - currency
         - gatewayPaymentRef
+        - checkoutUrl
+        - refundedAmount
         - failureCode
+        - failureReason
         - capturedAt
     OrderDownloadGrantResponse:
       type: object
@@ -1923,6 +1994,16 @@ components:
         prescriptionStatus:
           type: object
           nullable: true
+        paymentUrl:
+          type: object
+          nullable: true
+        hasRxLines:
+          type: boolean
+        reservationExpiresAt:
+          type: object
+          nullable: true
+        refundedTotal:
+          type: string
         placedAt:
           type: string
         updatedAt:
@@ -1955,6 +2036,10 @@ components:
         - grandTotal
         - fulfilmentMethod
         - prescriptionStatus
+        - paymentUrl
+        - hasRxLines
+        - reservationExpiresAt
+        - refundedTotal
         - placedAt
         - updatedAt
         - items
@@ -2034,6 +2119,25 @@ components:
         cancelReason:
           type: object
           nullable: true
+        hasAuthorization:
+          type: boolean
+        renewalAttempts:
+          type: number
+        nextRetryAt:
+          type: object
+          nullable: true
+        lastFailureReason:
+          type: object
+          nullable: true
+        activatedAt:
+          type: object
+          nullable: true
+        pausedAt:
+          type: object
+          nullable: true
+        cancelledAt:
+          type: object
+          nullable: true
         createdAt:
           type: string
         updatedAt:
@@ -2049,6 +2153,13 @@ components:
         - status
         - nextOrderAt
         - cancelReason
+        - hasAuthorization
+        - renewalAttempts
+        - nextRetryAt
+        - lastFailureReason
+        - activatedAt
+        - pausedAt
+        - cancelledAt
         - createdAt
         - updatedAt
     DownloadFileUploadResponse:
@@ -2091,6 +2202,343 @@ components:
       required:
         - received
         - duplicate
+    AdminOrderSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        userId:
+          type: string
+        currency:
+          type: string
+        grandTotal:
+          type: string
+        refundedTotal:
+          type: string
+        fulfilmentMethod:
+          type: string
+        paymentStatus:
+          type: object
+          nullable: true
+        fulfilmentStatus:
+          type: object
+          nullable: true
+        hasRxLines:
+          type: boolean
+        itemCount:
+          type: number
+        placedAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - status
+        - userId
+        - currency
+        - grandTotal
+        - refundedTotal
+        - fulfilmentMethod
+        - paymentStatus
+        - fulfilmentStatus
+        - hasRxLines
+        - itemCount
+        - placedAt
+        - updatedAt
+    OrderRefundResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        paymentId:
+          type: string
+        orderId:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+        providerRef:
+          type: object
+          nullable: true
+        failureReason:
+          type: object
+          nullable: true
+        requestedBy:
+          type: string
+        createdAt:
+          type: string
+        processedAt:
+          type: object
+          nullable: true
+      required:
+        - id
+        - paymentId
+        - orderId
+        - amount
+        - currency
+        - reason
+        - status
+        - providerRef
+        - failureReason
+        - requestedBy
+        - createdAt
+        - processedAt
+    FulfilmentEventResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        fulfilmentId:
+          type: string
+        fromStatus:
+          type: string
+        toStatus:
+          type: string
+        actorUserId:
+          type: object
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - fulfilmentId
+        - fromStatus
+        - toStatus
+        - actorUserId
+        - metadata
+        - createdAt
+    AdminOrderDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+        userId:
+          type: string
+        currency:
+          type: string
+        grandTotal:
+          type: string
+        refundedTotal:
+          type: string
+        fulfilmentMethod:
+          type: string
+        paymentStatus:
+          type: object
+          nullable: true
+        fulfilmentStatus:
+          type: object
+          nullable: true
+        hasRxLines:
+          type: boolean
+        itemCount:
+          type: number
+        placedAt:
+          type: string
+        updatedAt:
+          type: string
+        subtotal:
+          type: string
+        taxTotal:
+          type: string
+        shippingTotal:
+          type: string
+        shippingAddress:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ShippingAddressResponse"
+        prescriptionStatus:
+          type: object
+          nullable: true
+        reservationExpiresAt:
+          type: object
+          nullable: true
+        paidAt:
+          type: object
+          nullable: true
+        cancelledAt:
+          type: object
+          nullable: true
+        cancelReason:
+          type: object
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        payment:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/PaymentResponse"
+        refunds:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderRefundResponse"
+        fulfilments:
+          type: array
+          items:
+            $ref: "#/components/schemas/FulfilmentResponse"
+        fulfilmentEvents:
+          type: array
+          items:
+            $ref: "#/components/schemas/FulfilmentEventResponse"
+      required:
+        - id
+        - status
+        - userId
+        - currency
+        - grandTotal
+        - refundedTotal
+        - fulfilmentMethod
+        - paymentStatus
+        - fulfilmentStatus
+        - hasRxLines
+        - itemCount
+        - placedAt
+        - updatedAt
+        - subtotal
+        - taxTotal
+        - shippingTotal
+        - prescriptionStatus
+        - reservationExpiresAt
+        - paidAt
+        - cancelledAt
+        - cancelReason
+        - items
+        - refunds
+        - fulfilments
+        - fulfilmentEvents
+    FulfilmentPickComponentResponse:
+      type: object
+      properties:
+        productId:
+          type: string
+        variantId:
+          type: string
+        quantity:
+          type: number
+      required:
+        - productId
+        - variantId
+        - quantity
+    FulfilmentPickItemResponse:
+      type: object
+      properties:
+        orderItemId:
+          type: string
+        name:
+          type: string
+        quantity:
+          type: number
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/FulfilmentPickComponentResponse"
+      required:
+        - orderItemId
+        - name
+        - quantity
+        - components
+    FulfilmentQueueItemResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderStatus:
+          type: string
+        method:
+          type: string
+        status:
+          type: string
+        trackingNumber:
+          type: object
+          nullable: true
+        trackingUrl:
+          type: object
+          nullable: true
+        collectedBy:
+          type: object
+          nullable: true
+        pickupVerified:
+          type: boolean
+        createdAt:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FulfilmentPickItemResponse"
+      required:
+        - id
+        - orderId
+        - orderStatus
+        - method
+        - status
+        - trackingNumber
+        - trackingUrl
+        - collectedBy
+        - pickupVerified
+        - createdAt
+        - items
+    FulfilmentTransitionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        orderStatus:
+          type: string
+        method:
+          type: string
+        status:
+          type: string
+        trackingNumber:
+          type: object
+          nullable: true
+        trackingUrl:
+          type: object
+          nullable: true
+        collectedBy:
+          type: object
+          nullable: true
+        pickupVerified:
+          type: boolean
+        createdAt:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FulfilmentPickItemResponse"
+        fromStatus:
+          type: string
+      required:
+        - id
+        - orderId
+        - orderStatus
+        - method
+        - status
+        - trackingNumber
+        - trackingUrl
+        - collectedBy
+        - pickupVerified
+        - createdAt
+        - items
+        - fromStatus
     CreateAppointmentRequestResultResponse:
       type: object
       properties:
@@ -2675,6 +3123,25 @@ components:
         - reasonText
         - decidedBy
         - decidedAt
+    PrescriptionOwnerResponseResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        userId:
+          type: string
+        body:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - userId
+        - body
+        - createdAt
     PrescriptionRequestDetailResponse:
       type: object
       properties:
@@ -2716,6 +3183,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PrescriptionDecisionResponse"
+        responses:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrescriptionOwnerResponseResponse"
+        latestResponseAt:
+          type: object
+          nullable: true
       required:
         - id
         - orderId

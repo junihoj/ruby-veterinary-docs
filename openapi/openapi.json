@@ -6575,19 +6575,797 @@
         ]
       }
     },
-    "/webhooks/payments": {
-      "post": {
-        "operationId": "receivePaymentWebhook",
+    "/admin/orders": {
+      "get": {
+        "operationId": "listAdminOrders",
         "parameters": [
           {
-            "name": "x-provider-signature",
-            "required": true,
-            "in": "header",
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pending_payment",
+                "awaiting_prescription",
+                "awaiting_payment",
+                "paid",
+                "fulfilling",
+                "fulfilled",
+                "cancelled",
+                "refunded"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "fulfilmentStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ship",
+                "pickup",
+                "digital"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "paymentStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasRx",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasRefunds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO date-time",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO date-time",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1–100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "ord_… cursor",
             "schema": {
               "type": "string"
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Orders (cursor-paginated, newest first).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminOrderSummaryResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing orders:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Staff order list with commerce/fulfilment/refund filters",
+        "tags": [
+          "Orders"
+        ],
+        "x-required-permissions": [
+          "orders:read"
+        ]
+      }
+    },
+    "/admin/orders/{id}": {
+      "get": {
+        "operationId": "getAdminOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminOrderDetailResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing orders:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Full order detail: items, payments, refunds, fulfilments, Rx",
+        "tags": [
+          "Orders"
+        ],
+        "x-required-permissions": [
+          "orders:read"
+        ]
+      }
+    },
+    "/admin/orders/{id}/cancel": {
+      "post": {
+        "operationId": "cancelAdminOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelAdminOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated order detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminOrderDetailResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing orders:write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ORDER_NOT_CANCELLABLE — a fulfilled order needs a refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PAYMENT_NOT_CAPTURED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cancel an unpaid order or refund a paid one",
+        "tags": [
+          "Orders"
+        ],
+        "x-required-permissions": [
+          "orders:write"
+        ]
+      }
+    },
+    "/admin/orders/{id}/refunds": {
+      "post": {
+        "operationId": "refundAdminOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Replay-safe refund request key.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundAdminOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The refund ledger row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/OrderRefundResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing orders:write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PAYMENT_NOT_CAPTURED or REFUND_EXCEEDS_CAPTURED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Refund a captured payment (full remaining, or a partial amount)",
+        "tags": [
+          "Orders"
+        ],
+        "x-required-permissions": [
+          "orders:write"
+        ]
+      }
+    },
+    "/admin/fulfilments": {
+      "get": {
+        "operationId": "listAdminFulfilments",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "ship",
+                "pickup",
+                "digital"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1–100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "ful_… cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fulfilments (cursor-paginated, oldest first).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FulfilmentQueueItemResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing orders:read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Fulfilment queue with composite pick lists",
+        "tags": [
+          "Orders"
+        ],
+        "x-required-permissions": [
+          "orders:read"
+        ]
+      }
+    },
+    "/admin/fulfilments/{id}/transitions": {
+      "post": {
+        "operationId": "transitionAdminFulfilment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FulfilmentTransitionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated fulfilment plus the previous status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FulfilmentTransitionResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing orders:write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown fulfilment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INVALID_FULFILMENT_TRANSITION — illegal target for this state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Advance a fulfilment through its method-specific state machine",
+        "tags": [
+          "Orders"
+        ],
+        "x-required-permissions": [
+          "orders:write"
+        ]
+      }
+    },
+    "/webhooks/payments": {
+      "post": {
+        "operationId": "receivePaymentWebhook",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "Accepted — duplicates acknowledge without re-running side effects.",
@@ -7197,6 +7975,115 @@
         "x-required-permissions": [
           "rx:review"
         ]
+      }
+    },
+    "/prescriptions/{id}/responses": {
+      "post": {
+        "operationId": "respondToPrescription",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionResponseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The recorded response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PrescriptionOwnerResponseResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown or foreign request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STATE_CONFLICT — the request is not awaiting a response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Owner answers a queried prescription request",
+        "tags": [
+          "Pharmacy"
+        ],
+        "x-required-permissions": []
       }
     },
     "/admin/ai/documents": {
@@ -10259,11 +11146,27 @@
         "type": "object",
         "properties": {}
       },
+      "CancelAdminOrderDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "RefundAdminOrderDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "FulfilmentTransitionDto": {
+        "type": "object",
+        "properties": {}
+      },
       "ApprovePrescriptionDto": {
         "type": "object",
         "properties": {}
       },
       "PrescriptionReasonDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "PrescriptionResponseDto": {
         "type": "object",
         "properties": {}
       },
@@ -11351,6 +12254,29 @@
           "lineTotal"
         ]
       },
+      "CheckoutBlockerResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": "object",
+            "nullable": true
+          },
+          "petId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
       "QuoteResponse": {
         "type": "object",
         "properties": {
@@ -11377,6 +12303,12 @@
             "items": {
               "$ref": "#/components/schemas/QuoteLineResponse"
             }
+          },
+          "checkoutBlockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutBlockerResponse"
+            }
           }
         },
         "required": [
@@ -11386,7 +12318,8 @@
           "taxTotal",
           "shippingTotal",
           "grandTotal",
-          "lines"
+          "lines",
+          "checkoutBlockers"
         ]
       },
       "ShippingAddressResponse": {
@@ -11488,11 +12421,38 @@
             "type": "object",
             "nullable": true
           },
+          "trackingUrl": {
+            "type": "object",
+            "nullable": true
+          },
           "pickupCode": {
             "type": "object",
             "nullable": true
           },
+          "collectedBy": {
+            "type": "object",
+            "nullable": true
+          },
+          "pickupVerified": {
+            "type": "boolean"
+          },
           "estimatedReadyAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "packedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "shippedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "readyAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "pickedUpAt": {
             "type": "object",
             "nullable": true
           },
@@ -11507,8 +12467,15 @@
           "status",
           "carrier",
           "trackingNumber",
+          "trackingUrl",
           "pickupCode",
+          "collectedBy",
+          "pickupVerified",
           "estimatedReadyAt",
+          "packedAt",
+          "shippedAt",
+          "readyAt",
+          "pickedUpAt",
           "completedAt"
         ]
       },
@@ -11534,7 +12501,18 @@
             "type": "object",
             "nullable": true
           },
+          "checkoutUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "refundedAmount": {
+            "type": "string"
+          },
           "failureCode": {
+            "type": "object",
+            "nullable": true
+          },
+          "failureReason": {
             "type": "object",
             "nullable": true
           },
@@ -11550,7 +12528,10 @@
           "amount",
           "currency",
           "gatewayPaymentRef",
+          "checkoutUrl",
+          "refundedAmount",
           "failureCode",
+          "failureReason",
           "capturedAt"
         ]
       },
@@ -11627,6 +12608,20 @@
             "type": "object",
             "nullable": true
           },
+          "paymentUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasRxLines": {
+            "type": "boolean"
+          },
+          "reservationExpiresAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "refundedTotal": {
+            "type": "string"
+          },
           "placedAt": {
             "type": "string"
           },
@@ -11674,6 +12669,10 @@
           "grandTotal",
           "fulfilmentMethod",
           "prescriptionStatus",
+          "paymentUrl",
+          "hasRxLines",
+          "reservationExpiresAt",
+          "refundedTotal",
           "placedAt",
           "updatedAt",
           "items",
@@ -11784,6 +12783,32 @@
             "type": "object",
             "nullable": true
           },
+          "hasAuthorization": {
+            "type": "boolean"
+          },
+          "renewalAttempts": {
+            "type": "number"
+          },
+          "nextRetryAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastFailureReason": {
+            "type": "object",
+            "nullable": true
+          },
+          "activatedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "pausedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "object",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string"
           },
@@ -11802,6 +12827,13 @@
           "status",
           "nextOrderAt",
           "cancelReason",
+          "hasAuthorization",
+          "renewalAttempts",
+          "nextRetryAt",
+          "lastFailureReason",
+          "activatedAt",
+          "pausedAt",
+          "cancelledAt",
           "createdAt",
           "updatedAt"
         ]
@@ -11861,6 +12893,469 @@
         "required": [
           "received",
           "duplicate"
+        ]
+      },
+      "AdminOrderSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "grandTotal": {
+            "type": "string"
+          },
+          "refundedTotal": {
+            "type": "string"
+          },
+          "fulfilmentMethod": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "fulfilmentStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasRxLines": {
+            "type": "boolean"
+          },
+          "itemCount": {
+            "type": "number"
+          },
+          "placedAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "userId",
+          "currency",
+          "grandTotal",
+          "refundedTotal",
+          "fulfilmentMethod",
+          "paymentStatus",
+          "fulfilmentStatus",
+          "hasRxLines",
+          "itemCount",
+          "placedAt",
+          "updatedAt"
+        ]
+      },
+      "OrderRefundResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "providerRef": {
+            "type": "object",
+            "nullable": true
+          },
+          "failureReason": {
+            "type": "object",
+            "nullable": true
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "processedAt": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "paymentId",
+          "orderId",
+          "amount",
+          "currency",
+          "reason",
+          "status",
+          "providerRef",
+          "failureReason",
+          "requestedBy",
+          "createdAt",
+          "processedAt"
+        ]
+      },
+      "FulfilmentEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fulfilmentId": {
+            "type": "string"
+          },
+          "fromStatus": {
+            "type": "string"
+          },
+          "toStatus": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "type": "object",
+            "nullable": true
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fulfilmentId",
+          "fromStatus",
+          "toStatus",
+          "actorUserId",
+          "metadata",
+          "createdAt"
+        ]
+      },
+      "AdminOrderDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "grandTotal": {
+            "type": "string"
+          },
+          "refundedTotal": {
+            "type": "string"
+          },
+          "fulfilmentMethod": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "fulfilmentStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasRxLines": {
+            "type": "boolean"
+          },
+          "itemCount": {
+            "type": "number"
+          },
+          "placedAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "string"
+          },
+          "taxTotal": {
+            "type": "string"
+          },
+          "shippingTotal": {
+            "type": "string"
+          },
+          "shippingAddress": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShippingAddressResponse"
+              }
+            ]
+          },
+          "prescriptionStatus": {
+            "type": "object",
+            "nullable": true
+          },
+          "reservationExpiresAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "paidAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "cancelReason": {
+            "type": "object",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemResponse"
+            }
+          },
+          "payment": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentResponse"
+              }
+            ]
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderRefundResponse"
+            }
+          },
+          "fulfilments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentResponse"
+            }
+          },
+          "fulfilmentEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentEventResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "userId",
+          "currency",
+          "grandTotal",
+          "refundedTotal",
+          "fulfilmentMethod",
+          "paymentStatus",
+          "fulfilmentStatus",
+          "hasRxLines",
+          "itemCount",
+          "placedAt",
+          "updatedAt",
+          "subtotal",
+          "taxTotal",
+          "shippingTotal",
+          "prescriptionStatus",
+          "reservationExpiresAt",
+          "paidAt",
+          "cancelledAt",
+          "cancelReason",
+          "items",
+          "refunds",
+          "fulfilments",
+          "fulfilmentEvents"
+        ]
+      },
+      "FulfilmentPickComponentResponse": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "productId",
+          "variantId",
+          "quantity"
+        ]
+      },
+      "FulfilmentPickItemResponse": {
+        "type": "object",
+        "properties": {
+          "orderItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentPickComponentResponse"
+            }
+          }
+        },
+        "required": [
+          "orderItemId",
+          "name",
+          "quantity",
+          "components"
+        ]
+      },
+      "FulfilmentQueueItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackingNumber": {
+            "type": "object",
+            "nullable": true
+          },
+          "trackingUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "collectedBy": {
+            "type": "object",
+            "nullable": true
+          },
+          "pickupVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentPickItemResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderStatus",
+          "method",
+          "status",
+          "trackingNumber",
+          "trackingUrl",
+          "collectedBy",
+          "pickupVerified",
+          "createdAt",
+          "items"
+        ]
+      },
+      "FulfilmentTransitionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackingNumber": {
+            "type": "object",
+            "nullable": true
+          },
+          "trackingUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "collectedBy": {
+            "type": "object",
+            "nullable": true
+          },
+          "pickupVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FulfilmentPickItemResponse"
+            }
+          },
+          "fromStatus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderStatus",
+          "method",
+          "status",
+          "trackingNumber",
+          "trackingUrl",
+          "collectedBy",
+          "pickupVerified",
+          "createdAt",
+          "items",
+          "fromStatus"
         ]
       },
       "CreateAppointmentRequestResultResponse": {
@@ -12685,6 +14180,33 @@
           "decidedAt"
         ]
       },
+      "PrescriptionOwnerResponseResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prescriptionRequestId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prescriptionRequestId",
+          "userId",
+          "body",
+          "createdAt"
+        ]
+      },
       "PrescriptionRequestDetailResponse": {
         "type": "object",
         "properties": {
@@ -12747,6 +14269,16 @@
             "items": {
               "$ref": "#/components/schemas/PrescriptionDecisionResponse"
             }
+          },
+          "responses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescriptionOwnerResponseResponse"
+            }
+          },
+          "latestResponseAt": {
+            "type": "object",
+            "nullable": true
           }
         },
         "required": [

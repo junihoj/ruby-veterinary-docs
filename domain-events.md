@@ -150,6 +150,75 @@ The event catalog is considered complete when:
 
 ---
 
+# M11 — Commerce events (approve-then-pay, refunds, fulfilment, subscriptions)
+
+Publisher: Commerce (except `PrescriptionOwnerResponded`, published by Pharmacy
+Authorisation). All payloads carry ids, amounts, statuses, and safe URLs only —
+never card data, provider payloads, message bodies, or PAN.
+
+| Event | Payload essentials | Emitted when |
+|---|---|---|
+| `OrderPlaced` | order id, user id, status, amount, currency, method, item count, has Rx | Order commits |
+| `OrderPaymentLinkIssued` | order id, payment id, user id, checkout URL, amount, currency | Rx approval creates a hosted session |
+| `PaymentCaptured` | order id, payment id, user id, amount, currency, gateway | Capture succeeds |
+| `PaymentFailed` | payment id, order id, user id, failure code | Pending payment fails |
+| `OrderCancelled` | order id, user id, reason | Any cancellation/expiry/rejection |
+| `OrderRefunded` | order id, payment id, refund id, user id, amount, currency, full flag | Refund succeeds |
+| `OrderFulfilmentAdvanced` | order id, fulfilment id, user id, from, to, method | Every legal fulfilment transition |
+| `OrderFulfilled` | order id, user id, method | All fulfilments terminal-success |
+| `DownloadGrantIssued` | order id, user id, grant ids, product ids | Download grants created (capture) |
+| `SubscriptionActivated` | subscription id, user id, product/variant, next order | Subscription created |
+| `SubscriptionRenewed` | subscription id, order id, user id, period | Renewal succeeds |
+| `SubscriptionRenewalFailed` | subscription id, user id, period, reason | Renewal attempt fails |
+| `SubscriptionPaused` | subscription id, user id, reason | Dunning/stock/Rx/policy pause |
+| `SubscriptionCancelled` | subscription id, user id, reason | Owner cancellation |
+| `PrescriptionOwnerResponded` | request id, order id, owner id | Owner answers a query (Pharmacy publishes) |
+| `PaymentReconciliationMismatch` | order id, payment reference, reason | Reconciliation cannot settle a provider success |
+
+`PaymentWebhookRejected` reasons are extended to `invalid_signature`,
+`unknown_reference`, `amount_mismatch`, and `reconciliation_mismatch`.
+Operations maps `amount_mismatch`/`reconciliation_mismatch` to critical
+severity using its existing dedupe/alert path (no second alert writer).
+
+## Notification mapping
+
+| Event | Template |
+|---|---|
+| `OrderPlaced` + has Rx | `order-awaiting-prescription` |
+| `OrderPlaced` (non-Rx) | `order-received` |
+| `OrderPaymentLinkIssued` | `order-payment-link` |
+| `PaymentCaptured` | `order-paid` |
+| `PaymentFailed` | `order-payment-failed` |
+| `OrderFulfilmentAdvanced` → shipped / ready_for_pickup / delivered / picked_up | `order-shipped` / `order-ready-for-pickup` / `order-delivered` / `order-picked-up` |
+| `OrderCancelled` | `order-cancelled` |
+| `OrderRefunded` | `order-refunded` |
+| `DownloadGrantIssued` | `download-ready` |
+| `SubscriptionActivated` | `subscription-activated` |
+| `SubscriptionRenewalFailed` | `subscription-renewal-failed` |
+| `SubscriptionPaused` | `subscription-paused` |
+| `SubscriptionCancelled` | `subscription-cancelled` |
+
+## Publisher / subscriber matrix (M11)
+
+| Event | Publisher | Subscribers |
+|---|---|---|
+| `OrderPlaced` | Commerce | Notifications |
+| `OrderPaymentLinkIssued` | Commerce | Notifications |
+| `PaymentCaptured` | Commerce | Notifications, Operations |
+| `PaymentFailed` | Commerce | Notifications, Operations |
+| `OrderCancelled` | Commerce | Notifications, Operations |
+| `OrderRefunded` | Commerce | Notifications |
+| `OrderFulfilmentAdvanced`, `OrderFulfilled` | Commerce | Notifications |
+| `DownloadGrantIssued` | Commerce | Notifications |
+| `SubscriptionActivated` | Commerce | Notifications |
+| `SubscriptionRenewed` | Commerce | Notifications |
+| `SubscriptionRenewalFailed` | Commerce | Notifications, Operations |
+| `SubscriptionPaused`, `SubscriptionCancelled` | Commerce | Notifications |
+| `PrescriptionOwnerResponded` | Pharmacy Authorisation | Notifications (optional), Commerce (audit) |
+| `PaymentReconciliationMismatch` | Commerce | Operations |
+
+---
+
 # Related Documents
 
 | Document | Relationship |

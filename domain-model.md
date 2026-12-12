@@ -79,7 +79,27 @@ The storefront and everything between browsing and fulfilment.
 
 **Owns:** Product catalog in seven types (simple, variable, grouped, external/affiliate, virtual, downloadable, and composite with configurable component slots), product categories (Prescription Medication, Therapeutic Diets, General Pet Supplies), search and filters (pet type, life stage, health condition), shopping cart, order lifecycle, tax and shipping calculation, fulfilment choice (home shipping, free in-clinic/curbside pickup, or digital), payment capture through the tokenised gateway, auto-refill and subscription billing.
 
-**Key Entities:** Product, ProductVariant, CompositeSlot, GroupedMember, DownloadFile, DownloadGrant, ProductCategory, Cart, CartItem, Order, OrderItem, Fulfilment, Payment, Subscription
+**Key Entities:** Product, ProductVariant, CompositeSlot, GroupedMember, DownloadFile, DownloadGrant, ProductCategory, Cart, CartItem, Order, OrderItem, Fulfilment, FulfilmentEvent, Payment, PaymentRefund, Subscription, SubscriptionRenewal
+
+**M11 lifecycle:**
+
+```text
+pending_payment ──capture──▶ paid ──fulfilment──▶ fulfilling ──all terminal──▶ fulfilled
+awaiting_prescription ──all approved──▶ awaiting_payment ──capture──▶ paid
+pending_payment | awaiting_prescription | awaiting_payment ──cancel/expiry──▶ cancelled
+paid | fulfilling ──refund ledger──▶ refunded
+```
+
+- Rx orders are approve-then-pay: no payment attempt exists before clinical
+  approval.
+- Fulfilment is a method-specific state machine
+  (`ship: pending → packed → shipped → delivered`,
+  `pickup: pending → ready_for_pickup → picked_up`,
+  `digital: pending → delivered`) with an append-only event per transition.
+- Payments retain only provider references/statuses/authorization codes; refunds
+  are an auditable ledger and converge totals transactionally.
+- Subscriptions are physical-only, require a stored payment method, and renew on
+  the durable pg-boss schedule with dunning. Rx products are never auto-refilled.
 
 ### Pharmacy Authorisation
 

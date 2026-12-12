@@ -383,6 +383,60 @@ Each phase ends with docs-as-contract discipline: behaviour change ⇒ spec upda
 
 ---
 
+# M11 Commerce Architecture
+
+## Payment boundary
+
+`PaymentGatewayPort` is the only provider boundary (`commerce/infrastructure/payment`):
+
+- `MockPaymentGateway` — deterministic dev/test adapter; generic
+  `X-Provider-Signature` HMAC-SHA256; refused in production by config validation.
+- `PaystackGateway` — hosted checkout, `x-paystack-signature` HMAC-SHA512,
+  minor-unit amounts, refunds, stored-method charges, timeout mapping.
+- Selection is config-driven in `CommerceModule` (`PAYMENT_PROVIDER`).
+- Webhooks are verified and normalised by the adapter; the controller never
+  parses provider JSON, and the domain never branches on provider specifics.
+- `PaymentSessionService` centralises guarded hosted-session issuance and the
+  `OrderPaymentLinkIssued` event for Rx approval and retries.
+
+## Commerce jobs (pg-boss)
+
+| Job | Cadence | Purpose |
+|---|---|---|
+| `operations.commerce.subscriptions.renew` | `SUBSCRIPTIONS_RENEWAL_CRON` | Stored-method renewals + dunning |
+| `operations.commerce.rx-decision-expiry` | hourly | Cancel undecided requests past window |
+| `operations.commerce.order-payment-expiry` | every 15 min | Fail/cancel expired unpaid orders |
+| `operations.commerce.payment-reconciliation` | hourly | Settle missed webhooks; retry missing sessions |
+
+All jobs use `JobsPort`, are idempotent/conditional, and expose a public
+`scan()` so e2e (jobs disabled) can drive them directly.
+
+## Context edges
+
+- Commerce → Pharmacy (`PharmacyFacadePort`): hold placement, approval state,
+  decision-expiry housekeeping.
+- Commerce → Identity (`IdentityFacadePort`): owner email for hosted checkout
+  and renewals, plus customer display in admin reads.
+- Notifications consumes M11 commerce events (no direct calls) and renders
+  `order-*`, `download-ready`, and `subscription-*` templates.
+- Operations consumes `PaymentFailed`, `PaymentWebhookRejected` (including
+  `amount_mismatch`), `PaymentReconciliationMismatch`, and
+  `SubscriptionRenewalFailed` through its existing alert path.
+
+## Staff APIs
+
+- `GET /admin/orders`, `GET /admin/orders/{id}` — `orders:read`.
+- `POST /admin/orders/{id}/cancel`, `POST /admin/orders/{id}/refunds` —
+  `orders:write`, audited, refund idempotent via `Idempotency-Key`.
+- `GET /admin/fulfilments`, `POST /admin/fulfilments/{id}/transitions` —
+  `orders:read` / `orders:write`, method-specific state machine with an
+  append-only event row per transition.
+- Owner prescription response: `POST /prescriptions/{id}/responses`
+  (authenticated owner only; the class-level `rx:review` gate is overridden and
+  ownership + `queried` state are enforced in the handler).
+
+---
+
 # Guiding Principle
 
 > **Frameworks are borrowed; boundaries are owned. A module that needs a new edge gets a facade or an event — never an import.**

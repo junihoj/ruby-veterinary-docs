@@ -18,7 +18,15 @@
 
 # Purpose
 
-Defines the tables behind the storefront and everything between browsing and fulfilment: product catalog with seven product types (WooCommerce parity), categories, search facets, carts, order lifecycle, fulfilment choice, payment references, and subscriptions/auto-refill. Money moves through a tokenised gateway; this schema stores references and state, never card data.
+Defines the tables behind the storefront and everything between browsing and fulfilment: product catalog with seven product types (WooCommerce parity), categories, search facets, carts, order lifecycle, fulfilment choice, payment references, refunds/cancellations, subscriptions/auto-refill, and fulfilment transition history. Money moves through a tokenised gateway; this schema stores references and state, never card data.
+
+## Money & currency (M11)
+
+- New orders and payments are denominated in the clinic currency (default and configured `NGN`) using integer minor units for all arithmetic.
+- VAT (default 7.5%) and the flat shipping fee are configuration, not constants; they are applied deterministically at quote and re-snapshotted on the order.
+- Historical GBP orders/payments are never rewritten: they keep their stored `currency`, amounts, and references.
+- Catalogue re-pricing to the owner-confirmed NGN price list is a separate, owner-approved data step; the code path is currency-agnostic.
+- Payment provider: Paystack hosted checkout (NGN) in production; the deterministic mock adapter is dev/test only and refused at production boot.
 
 ---
 
@@ -337,15 +345,21 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | id | uuid | no | PK; serialised `ord_…` |
 | user_id | uuid | no | Cross-schema ref by id |
 | client_id | uuid | yes | Cross-schema ref by id → `clients.id` when linked |
-| status | text | no | `pending_payment` \| `awaiting_prescription` \| `paid` \| `fulfilling` \| `fulfilled` \| `cancelled` \| `refunded` |
+| status | text | no | `pending_payment` \| `awaiting_prescription` \| `awaiting_payment` \| `paid` \| `fulfilling` \| `fulfilled` \| `cancelled` \| `refunded` |
 | subtotal | numeric(10,2) | no | |
 | tax_total | numeric(10,2) | no | |
 | shipping_total | numeric(10,2) | no | 0 for pickup and digital |
 | grand_total | numeric(10,2) | no | |
-| currency | char(3) | no | |
+| currency | char(3) | no | `NGN` for new orders (M11); historical rows keep their stored currency |
 | fulfilment_method | text | no | `ship` \| `pickup` \| `digital` |
 | shipping_address_json | jsonb | yes | Snapshot at order time |
 | idempotency_key | text | yes | |
+| has_rx_lines | boolean | no | Default false; set when any line requires a prescription |
+| reservation_expires_at | timestamptz | yes | Non-Rx payment window, or Rx payment window after approval |
+| paid_at | timestamptz | yes | Set on capture |
+| cancelled_at | timestamptz | yes | |
+| cancel_reason | text | yes | Stable machine code (`prescription_rejected`, `payment_window_expired`, …) |
+| refunded_total | numeric(10,2) | no | Default 0; converged with the refund ledger |
 | placed_at | timestamptz | no | |
 | updated_at | timestamptz | no | |
 
@@ -354,10 +368,12 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 - `uq_orders_idempotency` on `(idempotency_key)` where not null
 - `ix_orders_user_placed` on `(user_id, placed_at desc)`
 - `ix_orders_status` on `(status, placed_at desc)`
+- `ix_orders_status_reservation` on `(status, reservation_expires_at)` for expiry scans
 
 **Invariants**
 
-- `awaiting_prescription` is set when any line `requires_prescription`; order cannot move to `paid` until Pharmacy events approve all Rx lines. Payment capture while `awaiting_prescription` records the capture (and settles stock) but leaves the order held. Approval releases to `paid` once captured; rejection cancels the order, releases reserved stock, and refunds a captured payment
+- **Approve then pay (M11):** an Rx order is created `awaiting_prescription` with **no payment row and no checkout session**. When every pharmacy request is approved it moves to `awaiting_payment`, a pending payment session is created, and the reservation window is extended from approval. Rejection cancels the order and releases stock; a legacy pre-approval capture is refunded through the ledger
+- Capture while `awaiting_payment` moves the order to `paid`; a digital-only order completes to `fulfilled`
 - Totals are recomputed server-side; client totals are advisory
 - An order whose lines are all virtual/downloadable uses `digital` fulfilment and skips physical fulfilment; download grants issue on payment capture
 
@@ -412,19 +428,55 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | id | uuid | no | PK; serialised `ful_…` |
 | order_id | uuid | no | FK → `orders.id` |
 | method | text | no | `ship` \| `pickup` \| `digital` |
-| status | text | no | `pending` \| `ready` \| `handed_over` \| `shipped` \| `delivered` \| `cancelled` |
+| status | text | no | `pending` \| `packed` \| `shipped` \| `delivered` \| `ready_for_pickup` \| `picked_up` \| `cancelled` |
 | carrier | text | yes | |
 | tracking_number | text | yes | |
+| tracking_url | text | yes | |
 | pickup_code | text | yes | For curbside |
+| collected_by | text | yes | Who collected a pickup |
+| pickup_verified | boolean | no | Staff verification at handover |
 | estimated_ready_at | timestamptz | yes | |
+| packed_at | timestamptz | yes | |
+| shipped_at | timestamptz | yes | |
+| ready_at | timestamptz | yes | |
+| picked_up_at | timestamptz | yes | |
 | completed_at | timestamptz | yes | |
+| cancelled_at | timestamptz | yes | |
+| cancel_reason | text | yes | |
 | created_at | timestamptz | no | |
+
+**State machine (M11)**
+
+```text
+ship:    pending -> packed -> shipped -> delivered
+pickup:  pending -> ready_for_pickup -> picked_up
+digital: pending -> delivered            (automatic on capture)
+any non-terminal -> cancelled
+```
 
 **Invariants**
 
 - One fulfilment row per order for the v1 single-choice model; split shipment requires a new ADR
 - Pickup never ships; ship never hands over in person
 - Digital fulfilments complete automatically when payment captures; ship/pickup follow the manual flow
+- Every staff transition writes one append-only `fulfilment_events` row in the same transaction; the order moves to `fulfilling` on the first action and `fulfilled` when every fulfilment is terminal-success
+
+## fulfilment_events
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `fev_…` |
+| fulfilment_id | uuid | no | FK → `fulfilments.id` |
+| order_id | uuid | no | Denormalised for order-history reads |
+| from_status | text | no | |
+| to_status | text | no | |
+| actor_user_id | uuid | yes | Null for system/digital transitions |
+| metadata | jsonb | yes | Carrier/tracking/pickup note; never PII beyond the order |
+| created_at | timestamptz | no | |
+
+**Invariants**
+
+- Insert-only (database trigger blocks UPDATE/DELETE), matching the clinical audit pattern
 
 ## payments
 
@@ -432,12 +484,17 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 |-----------|------|------|-------|
 | id | uuid | no | PK; serialised `pay_…` |
 | order_id | uuid | no | FK → `orders.id` |
-| gateway | text | no | e.g. `stripe`, `paypal` |
+| gateway | text | no | `paystack` \| `mock`; legacy rows readable |
 | gateway_payment_ref | text | no | Tokenised reference; **never PAN data** |
 | status | text | no | `pending` \| `captured` \| `failed` \| `refunded` \| `partially_refunded` |
 | amount | numeric(10,2) | no | |
 | currency | char(3) | no | |
-| failure_code | text | yes | |
+| checkout_url | text | yes | Hosted-checkout URL (server-issued) |
+| authorization_code | text | yes | Provider authorization for stored-method renewals |
+| refunded_amount | numeric(10,2) | no | Default 0; converged with the ledger |
+| provider_event_id | text | yes | Dedupe/correlation with the provider event |
+| failure_code | text | yes | Stable machine code |
+| failure_reason | text | yes | Provider detail (safe, never card data) |
 | idempotency_key | text | yes | |
 | captured_at | timestamptz | yes | |
 | created_at | timestamptz | no | |
@@ -449,8 +506,41 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 
 **Invariants**
 
-- Card numbers, CVVs, and expiry never touch this schema or the API process (ADR-0007)
+- Card numbers, CVVs, and expiry never touch this schema or the API process (ADR-0007/ADR-0019)
 - Webhook id (`payments` webhook) is idempotent; duplicate capture events update status, never double-fulfil
+- Provider amount/currency is never trusted: it is compared against the stored payment before any transition
+- Authorization codes are stored only to charge renewals off-session; they are not card data
+
+## payment_refunds
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `rfd_…` |
+| payment_id | uuid | no | FK → `payments.id` |
+| order_id | uuid | no | FK → `orders.id` |
+| amount | numeric(10,2) | no | |
+| reason | text | no | |
+| status | text | no | `pending` \| `succeeded` \| `failed` |
+| provider_ref | text | yes | Provider refund reference |
+| requested_by | uuid | no | Staff user |
+| idempotency_key | text | yes | Unique per request |
+| failure_reason | text | yes | |
+| created_at | timestamptz | no | |
+| processed_at | timestamptz | yes | |
+
+**Indexes**
+
+- `uq_payment_refunds_idempotency` on `(idempotency_key)` where not null
+- partial unique on `(provider_ref)` where not null
+- `ix_payment_refunds_order` on `(order_id, created_at desc)`
+- `ix_payment_refunds_payment` on `(payment_id)`
+
+**Invariants**
+
+- A refund is created `pending` before the provider call; totals converge only on a confirmed success
+- Amount cannot exceed `captured - refunded - pending`
+- Full refund sets payment `refunded` and order `refunded`; partial sets payment `partially_refunded` and leaves the fulfilment state
+- Restock is explicit and applies only to returned physical goods
 
 ## subscriptions
 
@@ -463,6 +553,15 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | pet_id | uuid | yes | Cross-schema ref by id for Rx auto-refill |
 | frequency | text | no | `monthly`, `quarterly`, etc. |
 | status | text | no | `active` \| `paused` \| `cancelled` |
+| authorization_ref | text | yes | Provider stored-method reference |
+| authorization_provider | text | yes | `paystack` \| `mock` |
+| consent_at | timestamptz | yes | Explicit stored-method consent |
+| renewal_attempts | integer | no | Default 0 |
+| next_retry_at | timestamptz | yes | Dunning gate |
+| last_failure_reason | text | yes | |
+| activated_at | timestamptz | yes | |
+| paused_at | timestamptz | yes | |
+| cancelled_at | timestamptz | yes | |
 | next_order_at | timestamptz | no | |
 | cancel_reason | text | yes | |
 | created_at | timestamptz | no | |
@@ -471,14 +570,35 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 **Indexes**
 
 - `ix_subscriptions_due` on `(status, next_order_at)`
+- `ix_subscriptions_retry` on `(status, next_retry_at)`
 - `ix_subscriptions_user` on `(user_id)`
 
 **Invariants**
 
-- Only physical `simple` / `variable` products may be subscribed (never virtual, downloadable, external, grouped, or composite)
-- Rx subscriptions require an approved prescription state before each auto-order; otherwise they pause and notify
-- An in-process timer picks due `active` rows, auto-orders through the idempotent checkout path, captures via the shared capture path, and advances `next_order_at`; a due row that cannot reserve stock is paused, not ordered
+- Only physical `simple` / `variable` products may be subscribed (never virtual, downloadable, external, grouped, composite, or prescription products — `422 SUBSCRIPTION_NOT_ALLOWED_FOR_RX`)
+- Creating/resuming an active subscription requires a stored authorization; production rejects without one
+- The durable renewal job (`operations.commerce.subscriptions.renew`, pg-boss cron) claims due rows, charges the stored method, captures via the shared path, and advances `next_order_at`
+- A unique `(subscription_id, period)` renewal row plus the deterministic order idempotency key make duplicate ticks safe
+- Failures enter `SUBSCRIPTIONS_RETRY_DAYS` dunning and pause after `SUBSCRIPTIONS_MAX_ATTEMPTS`; a stock conflict pauses immediately
 - Cancellation stops future orders; existing orders are unaffected
+
+## subscription_renewals
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK |
+| subscription_id | uuid | no | FK → `subscriptions.id` |
+| period | timestamptz | no | Claimed `next_order_at` |
+| order_id | uuid | yes | System order placed for this period |
+| status | text | no | `pending` \| `succeeded` \| `failed` \| `skipped` |
+| attempts | integer | no | |
+| failure_reason | text | yes | |
+| created_at | timestamptz | no | |
+| updated_at | timestamptz | no | |
+
+**Indexes**
+
+- `uq_subscription_renewals_period` on `(subscription_id, period)`
 
 ---
 
