@@ -593,6 +593,65 @@ fee remain owner inputs for the release gate.
   list, confirmed VAT rate, flat shipping fee, and Paystack NGN merchant
   confirmation.
 
+## ADR-0020 - Catalog Onboarding, Stock Ledger, and the Publish Workflow
+
+**Status:** Accepted (M12)
+
+### Context
+
+M3a could create only a product shell. Variants, prices, stock, media,
+categories, facets, composite slots, grouped members, and download-file
+maintenance were seed-only or absent, and `published` was a raw boolean. The
+storefront could not be operated from the API alone, stock changes had no
+audit trail, and unpublishing had no checkout consequence.
+
+### Decision
+
+1. **Explicit catalog status.** `products.catalog_status`
+   (`draft | in_review | published | archived`) drives the workflow; the
+   existing `published` boolean remains the public-read switch and is kept in
+   sync. `CATALOG_REVIEW_REQUIRED` (default `false`) controls whether review is
+   mandatory.
+2. **Publishing is a validated transition.** `POST /publish` runs a
+   type-specific sellability checklist and answers `422 PRODUCT_NOT_SELLABLE`
+   with machine-readable blockers. The checklist runs only on publish/re-publish
+   transitions; routine edits to live products are not blocked by unrelated
+   gaps. Existing published products are not retroactively hidden; a read-only
+   `sellability-report` surfaces debt.
+3. **Permissions, not roles.** `catalog:publish` (publish/unpublish/archive) and
+   `catalog:restore` (archived → draft) are separate permissions. M12 defaults
+   both to `practice_manager` only; the clinic can grant them per role without
+   code changes.
+4. **Append-only stock ledger.** `commerce.stock_movements` records every manual
+   adjustment, sale, and refund restock. Current stock stays on the variant for
+   fast reads, but adjustments lock the variant row and write the movement in
+   one transaction; a DB trigger blocks UPDATE/DELETE.
+5. **Options and combinations.** Variable products can define option
+   definitions/values; a variant maps exactly one value per option and a unique
+   `(product_id, option_signature)` prevents duplicate combinations. Existing
+   variable products without options remain valid.
+6. **Commerce-owned product media.** `commerce.product_media` stores object
+   keys, MIME/size, dimensions, alt text, order, and primary flag. Uploads use
+   the shared `ObjectStoragePort`; Commerce does not read another context's
+   schema. M13 migrates metadata to the shared media library.
+7. **Category tree and facets.** Categories are a guarded self-referencing tree
+   (cycle detection, non-empty delete/reassign). Facets stay typed and can be
+   deactivated; product links are replaced atomically.
+8. **Availability at checkout.** Quote/checkout re-check `published`/`active`
+   (including composite components) and answer `409 ITEM_UNAVAILABLE`, while
+   preserving the cart line.
+
+### Consequences
+
+- A staff member can create and publish every sellable shape through the API
+  alone; the catalogue is no longer seed-dependent.
+- Stock reconciliation is possible from the ledger; sales and refunds are
+  auditable.
+- Publishing is safer but does not break live products during rollout.
+- Product media has a clear migration path into M13's shared library.
+- `catalog:publish`/`catalog:restore` defaults are intentionally restrictive;
+  clinical publishing can be granted later or split into a narrower permission.
+
 ---
 
 # ADR Governance

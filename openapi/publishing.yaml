@@ -1026,6 +1026,75 @@ components:
     AdminCreateDownloadFileDto:
       type: object
       properties: {}
+    AdminPublishProductDto:
+      type: object
+      properties: {}
+    AdminArchiveProductDto:
+      type: object
+      properties: {}
+    AdminRestoreProductDto:
+      type: object
+      properties: {}
+    AdminCreateVariantDto:
+      type: object
+      properties: {}
+    AdminUpdateVariantDto:
+      type: object
+      properties: {}
+    AdminDeactivateVariantDto:
+      type: object
+      properties: {}
+    AdminStockAdjustmentDto:
+      type: object
+      properties: {}
+    AdminProductOptionsDto:
+      type: object
+      properties: {}
+    AdminMediaPresignDto:
+      type: object
+      properties: {}
+    AdminProductMediaDto:
+      type: object
+      properties: {}
+    AdminUpdateProductMediaDto:
+      type: object
+      properties: {}
+    AdminCreateCategoryDto:
+      type: object
+      properties: {}
+    AdminUpdateCategoryDto:
+      type: object
+      properties: {}
+    AdminDeleteCategoryDto:
+      type: object
+      properties: {}
+    AdminCreateFacetDto:
+      type: object
+      properties: {}
+    AdminUpdateFacetDto:
+      type: object
+      properties: {}
+    AdminSetProductFacetsDto:
+      type: object
+      properties: {}
+    AdminCreateSlotDto:
+      type: object
+      properties: {}
+    AdminUpdateSlotDto:
+      type: object
+      properties: {}
+    AdminCreateSlotOptionDto:
+      type: object
+      properties: {}
+    AdminUpdateSlotOptionDto:
+      type: object
+      properties: {}
+    AdminSetGroupedMembersDto:
+      type: object
+      properties: {}
+    AdminUpdateDownloadFileDto:
+      type: object
+      properties: {}
     CancelAdminOrderDto:
       type: object
       properties: {}
@@ -1430,6 +1499,33 @@ components:
         - id
         - name
         - slug
+    ProductMediaResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+        widthPx:
+          type: object
+          nullable: true
+        heightPx:
+          type: object
+          nullable: true
+        altText:
+          type: string
+        sortOrder:
+          type: number
+        primary:
+          type: boolean
+      required:
+        - id
+        - url
+        - widthPx
+        - heightPx
+        - altText
+        - sortOrder
+        - primary
     ProductSummaryResponse:
       type: object
       properties:
@@ -1469,6 +1565,11 @@ components:
           nullable: true
         category:
           $ref: "#/components/schemas/ProductCategoryRefResponse"
+        primaryImage:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ProductMediaResponse"
       required:
         - id
         - categoryId
@@ -1505,6 +1606,22 @@ components:
         - petTypes
         - lifeStages
         - conditions
+    ProductVariantOptionValueResponse:
+      type: object
+      properties:
+        optionId:
+          type: string
+        optionName:
+          type: string
+        optionValueId:
+          type: string
+        value:
+          type: string
+      required:
+        - optionId
+        - optionName
+        - optionValueId
+        - value
     ProductVariantResponse:
       type: object
       properties:
@@ -1532,6 +1649,10 @@ components:
         weightGrams:
           type: object
           nullable: true
+        optionValues:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductVariantOptionValueResponse"
       required:
         - id
         - name
@@ -1544,6 +1665,37 @@ components:
         - isDefault
         - active
         - weightGrams
+    ProductOptionValueResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        value:
+          type: string
+        position:
+          type: number
+      required:
+        - id
+        - value
+        - position
+    ProductOptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        position:
+          type: number
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductOptionValueResponse"
+      required:
+        - id
+        - name
+        - position
+        - values
     ProductMemberResponse:
       type: object
       properties:
@@ -1661,6 +1813,11 @@ components:
           nullable: true
         category:
           $ref: "#/components/schemas/ProductCategoryRefResponse"
+        primaryImage:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ProductMediaResponse"
         descriptionMd:
           type: object
           nullable: true
@@ -1677,6 +1834,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductVariantResponse"
+        media:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductMediaResponse"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductOptionResponse"
         members:
           type: array
           items:
@@ -2625,6 +2790,393 @@ components:
         - createdAt
         - items
         - fromStatus
+    AdminProductSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        productType:
+          type: string
+        catalogStatus:
+          type: string
+        published:
+          type: boolean
+        category:
+          $ref: "#/components/schemas/ProductCategoryRefResponse"
+        fromPrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        variantCount:
+          type: number
+        primaryImage:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ProductMediaResponse"
+        blockerCount:
+          type: number
+        updatedAt:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+        - productType
+        - catalogStatus
+        - published
+        - category
+        - fromPrice
+        - currency
+        - variantCount
+        - blockerCount
+        - updatedAt
+    SellabilityBlockerResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        field:
+          type: string
+        message:
+          type: string
+      required:
+        - code
+        - message
+    CatalogSellabilityReportItemResponse:
+      type: object
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        catalogStatus:
+          type: string
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SellabilityBlockerResponse"
+      required:
+        - productId
+        - name
+        - slug
+        - catalogStatus
+        - blockers
+    AdminDownloadFileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        productId:
+          type: string
+        fileName:
+          type: string
+        objectKey:
+          type: string
+        fileSizeBytes:
+          type: number
+        mimeType:
+          type: string
+        sortOrder:
+          type: number
+        createdAt:
+          type: string
+      required:
+        - id
+        - productId
+        - fileName
+        - objectKey
+        - fileSizeBytes
+        - mimeType
+        - sortOrder
+        - createdAt
+    AdminProductDetailResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        categoryId:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        productType:
+          type: string
+        isVirtual:
+          type: boolean
+        isDownloadable:
+          type: boolean
+        requiresPrescription:
+          type: boolean
+        featured:
+          type: boolean
+        purchasable:
+          type: boolean
+        fromPrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        externalUrl:
+          type: object
+          nullable: true
+        buttonText:
+          type: object
+          nullable: true
+        category:
+          $ref: "#/components/schemas/ProductCategoryRefResponse"
+        primaryImage:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/ProductMediaResponse"
+        descriptionMd:
+          type: object
+          nullable: true
+        requiresPetClaim:
+          type: boolean
+        pricingMode:
+          type: object
+          nullable: true
+        published:
+          type: boolean
+        facets:
+          $ref: "#/components/schemas/ProductFacetsResponse"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductVariantResponse"
+        media:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductMediaResponse"
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductOptionResponse"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductMemberResponse"
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSlotResponse"
+        catalogStatus:
+          type: string
+        publishedAt:
+          type: object
+          nullable: true
+        archivedAt:
+          type: object
+          nullable: true
+        reviewRequestedAt:
+          type: object
+          nullable: true
+        downloadFiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDownloadFileResponse"
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SellabilityBlockerResponse"
+      required:
+        - id
+        - categoryId
+        - name
+        - slug
+        - summary
+        - productType
+        - isVirtual
+        - isDownloadable
+        - requiresPrescription
+        - featured
+        - purchasable
+        - fromPrice
+        - currency
+        - externalUrl
+        - buttonText
+        - category
+        - descriptionMd
+        - requiresPetClaim
+        - pricingMode
+        - published
+        - facets
+        - variants
+        - members
+        - slots
+        - catalogStatus
+        - publishedAt
+        - archivedAt
+        - reviewRequestedAt
+        - downloadFiles
+        - blockers
+    PublishProductResponse:
+      type: object
+      properties:
+        product:
+          $ref: "#/components/schemas/AdminProductDetailResponse"
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SellabilityBlockerResponse"
+      required:
+        - product
+        - blockers
+    StockMovementResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        variantId:
+          type: string
+        delta:
+          type: number
+        resultingQuantity:
+          type: number
+        reasonCode:
+          type: string
+        note:
+          type: object
+          nullable: true
+        actorUserId:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - variantId
+        - delta
+        - resultingQuantity
+        - reasonCode
+        - note
+        - actorUserId
+        - createdAt
+    ProductVariantStockAdjustmentResponse:
+      type: object
+      properties:
+        variant:
+          $ref: "#/components/schemas/ProductVariantResponse"
+        movement:
+          $ref: "#/components/schemas/StockMovementResponse"
+      required:
+        - variant
+        - movement
+    ProductCategoryTreeNodeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        sortOrder:
+          type: number
+        productCount:
+          type: number
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductCategoryTreeNodeResponse"
+      required:
+        - id
+        - name
+        - slug
+        - sortOrder
+        - productCount
+        - children
+    AdminProductCategoryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        sortOrder:
+          type: number
+        productCount:
+          type: number
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductCategoryTreeNodeResponse"
+        description:
+          type: object
+          nullable: true
+        parentId:
+          type: object
+          nullable: true
+      required:
+        - id
+        - name
+        - slug
+        - sortOrder
+        - productCount
+        - children
+        - description
+        - parentId
+    CatalogFacetResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        facetType:
+          type: string
+        value:
+          type: string
+        slug:
+          type: string
+        sortOrder:
+          type: number
+        active:
+          type: boolean
+      required:
+        - id
+        - facetType
+        - value
+        - slug
+        - sortOrder
+        - active
+    PresignedMediaUploadResponse:
+      type: object
+      properties:
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - objectKey
+        - uploadUrl
+        - expiresIn
+    MediaUrlResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - url
+        - expiresIn
     CreateAppointmentRequestResultResponse:
       type: object
       properties:
@@ -4265,6 +4817,8 @@ components:
     ErrorDetailResponse:
       type: object
       properties:
+        code:
+          type: string
         field:
           type: string
         issue:

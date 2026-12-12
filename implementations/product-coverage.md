@@ -4,7 +4,7 @@
 >
 > **Document:** Product Creation Coverage — `ruby-veterinary-api`
 >
-> **Version:** 1.0.0
+> **Version:** 2.0.0
 >
 > **Status:** Living Document
 >
@@ -16,9 +16,9 @@
 
 # Purpose
 
-Records what "product creation" currently means in `ruby-veterinary-api`:
-which route exists, what it persists, what it validates, what is tested, and
-which parts of a sellable product are still out of scope.
+Records what "product creation" means in `ruby-veterinary-api` after M12:
+which routes exist, what they persist, what they validate, and which parts of a
+sellable product are covered.
 
 This document describes the code as it exists today. The binding contract
 remains `openapi/commerce.yaml` and `data-model/commerce.md`; where this
@@ -28,147 +28,164 @@ document disagrees, the contract wins.
 
 # Verdict
 
-Product creation **is covered**, but only for the **product shell**.
+**Catalog onboarding is complete for all seven sellable shapes.** A staff member
+holding `catalog:write` can create a product, add variants/options, upload
+media, configure stock, categories, facets, composite slots/options, grouped
+members, or download files, then publish through a validated transition. A
+`practice_manager` holding `catalog:publish` performs the publish; archived
+products can be restored only with `catalog:restore`.
 
-`POST /api/v1/admin/products` creates a draft product row. It does **not**
-create variants, SKUs, prices, stock, images, composite slots, grouped
-membership, or facets. A newly created product therefore cannot be sold until
-those records are added by another path.
-
-The current handler states this explicitly:
-
-> Creates a draft (published defaults to false) — variant seeding for the new
-> product is out-of-band until an admin variants surface exists.
+A published product can be added to a cart, quoted, and checked out. Unpublishing
+keeps existing cart lines but checkout refuses them with `409 ITEM_UNAVAILABLE`.
 
 ---
 
-# Endpoint
+# Shape matrix
 
-| Item | Value |
+The programme calls this "seven product types"; the schema has five
+`product_type` values plus the `is_virtual` and `is_downloadable` flags. The
+matrix below is the accurate coverage.
+
+| Shape | Create shell | Variants | Options | Stock | Media | Publish | Purchase path | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Simple (physical) | ✓ | ✓ | — | ✓ | ✓ | ✓ | Cart → quote → checkout | Default variant required |
+| Variable | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Cart by variant | Option combination unique per product |
+| Grouped | ✓ | — | — | — | ✓ | ✓ | Add a member product | Grouped itself is not carted |
+| External | ✓ | — | — | — | Optional | ✓ | Outbound link only | Absolute URL + button text required |
+| Virtual | ✓ | ✓ | — | ✓ | ✓ | ✓ | Digital checkout | `is_virtual=true` |
+| Downloadable | ✓ | ✓ | — | ✓ | ✓ | ✓ | Digital checkout + grant | At least one active file |
+| Composite | ✓ | ✓ (fixed) | — | ✓ (components) | ✓ | ✓ | Cart with slot selections | Fixed or sum pricing; slots/options validated |
+
+---
+
+# Endpoints
+
+## Product shell and reads
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/api/v1/admin/products` | `catalog:write` | Draft shell (no variants) |
+| GET | `/api/v1/admin/products` | `catalog:write` | Drafts, filters, blocker counts |
+| GET | `/api/v1/admin/products/sellability-report` | `catalog:write` | Read-only published debt report |
+| GET | `/api/v1/admin/products/{id}` | `catalog:write` | Full detail + blockers |
+| PATCH | `/api/v1/admin/products/{id}` | `catalog:write` | Partial update; stock writes ledger |
+| POST | `/api/v1/admin/products/{id}/submit-review` | `catalog:write` | `draft → in_review` |
+| POST | `/api/v1/admin/products/{id}/publish` | `catalog:publish` | Checklist gate |
+| POST | `/api/v1/admin/products/{id}/unpublish` | `catalog:publish` | `published → draft` |
+| POST | `/api/v1/admin/products/{id}/archive` | `catalog:publish` | `→ archived` |
+| POST | `/api/v1/admin/products/{id}/restore` | `catalog:restore` | `archived → draft` |
+
+## Variants, options, stock
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/api/v1/admin/products/{id}/variants` | `catalog:write` | SKU unique; price/stock/options |
+| PATCH | `/api/v1/admin/variants/{id}` | `catalog:write` | Partial; option values |
+| POST | `/api/v1/admin/variants/{id}/deactivate` | `catalog:write` | Last active variant guard |
+| POST | `/api/v1/admin/variants/{id}/stock-adjustments` | `catalog:write` | Delta/absolute; ledger row |
+| GET | `/api/v1/admin/variants/{id}/stock-movements` | `catalog:write` | Append-only ledger |
+| PUT | `/api/v1/admin/products/{id}/options` | `catalog:write` | Atomic option/value replace |
+
+## Media
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/api/v1/admin/media/presign` | `catalog:write` | Presigned PUT |
+| POST | `/api/v1/admin/products/{id}/media` | `catalog:write` | Register uploaded object; alt required |
+| PATCH | `/api/v1/admin/products/{id}/media/{mediaId}` | `catalog:write` | Alt/order/primary |
+| DELETE | `/api/v1/admin/products/{id}/media/{mediaId}` | `catalog:write` | Soft delete |
+| GET | `/api/v1/media/{id}` | Public | Short-lived image URL |
+
+## Categories, facets, structures, files
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/v1/product-categories` | Public | Tree with published counts |
+| GET/POST | `/api/v1/admin/product-categories` | `catalog:write` | Tree / create |
+| PATCH/DELETE | `/api/v1/admin/product-categories/{id}` | `catalog:write` | Cycle/delete/reassign guards |
+| GET/POST | `/api/v1/admin/catalog-facets` | `catalog:write` | Facet definitions |
+| PATCH/DELETE | `/api/v1/admin/catalog-facets/{id}` | `catalog:write` | Refused while linked |
+| PUT | `/api/v1/admin/products/{id}/facets` | `catalog:write` | Replace product facets |
+| POST | `/api/v1/admin/products/{id}/slots` | `catalog:write` | Composite slot |
+| PATCH/DELETE | `/api/v1/admin/slots/{id}` | `catalog:write` | Slot maintenance |
+| POST | `/api/v1/admin/slots/{id}/options` | `catalog:write` | Slot option |
+| PATCH/DELETE | `/api/v1/admin/slot-options/{id}` | `catalog:write` | Option maintenance |
+| PUT | `/api/v1/admin/products/{id}/members` | `catalog:write` | Grouped members + quantities |
+| GET | `/api/v1/admin/products/{id}/download-files` | `catalog:write` | Active files |
+| POST | `/api/v1/admin/products/{id}/download-files` | `catalog:write` | Create + presigned PUT |
+| PATCH/DELETE | `/api/v1/admin/download-files/{id}` | `catalog:write` | Rename/reorder/soft delete |
+
+---
+
+# Publish workflow
+
+```text
+draft ──submit-review──▶ in_review ──publish──▶ published ──unpublish──▶ draft
+  │                          │                      │
+  └────────publish───────────┘                      └──archive──▶ archived
+        (review not required)                                     │
+                                                                  └──restore──▶ draft
+                                                                     (admin only)
+```
+
+- `CATALOG_REVIEW_REQUIRED=false` by default: `draft → published` is allowed.
+- `CATALOG_REVIEW_REQUIRED=true`: `submit-review` first.
+- Publish runs the sellability checklist and returns
+  `422 PRODUCT_NOT_SELLABLE` with `details[]` blocker codes.
+- The checklist runs only on publish/re-publish transitions. Routine edits to
+  a published product (price, stock, copy, media) are not blocked by unrelated
+  checklist gaps; the read-only `sellability-report` shows the debt.
+- `catalog:publish` and `catalog:restore` are permission checks, not hardcoded
+  roles. Default holder: `practice_manager` only.
+
+---
+
+# Sellability checklist
+
+Common: category, at least one image with alt text (external products are
+outbound-only and do not require media).
+
+| Shape | Requirements |
 |---|---|
-| Method | `POST` |
-| Path | `/api/v1/admin/products` |
-| Operation ID | `adminCreateProduct` |
-| Controller | `src/modules/commerce/presentation/admin-products.controller.ts` |
-| Handler | `src/modules/commerce/application/handlers/admin-create-product.handler.ts` |
-| Repository write | `src/modules/commerce/infrastructure/repositories/product.repository.ts` (`createProduct`) |
-| Permission | `catalog:write` |
-| Current holder | `practice_manager` (`src/modules/identity/domain/role-permissions.ts`) |
-| Success status | `201 Created` |
-| Contract | `openapi/commerce.yaml` → `/admin/products` |
-
-The route is staff-only. A non-staff caller receives `403 STAFF_ONLY`.
+| Simple | ≥1 active variant, default variant, price > 0, stock ≥ 0 |
+| Variable | As simple + every active variant maps one value per option and a unique combination |
+| Grouped | ≥1 published member, default quantity ≥ 1 |
+| External | Absolute http(s) URL + button text |
+| Virtual | As simple |
+| Downloadable | As simple + ≥1 active download file |
+| Composite (fixed) | Default variant + price > 0, ≥1 slot, `0 ≤ min ≤ max`, each slot has options, options reference published products |
+| Composite (sum) | `min ≥ 1`, each slot has priced options, computed minimum > 0 |
 
 ---
 
-# What the Create Call Persists
+# Test coverage
 
-The request body is `AdminCreateProductDto`
-(`src/modules/commerce/application/dto/commerce.requests.dto.ts`).
+`test/catalog-onboarding.e2e-spec.ts` covers:
 
-| Field | Required | Notes |
-|---|---|---|
-| `name` | Yes | Max 200 characters |
-| `categoryId` | Yes | Must resolve to an existing `commerce.product_categories` row |
-| `productType` | Yes | `simple`, `variable`, `grouped`, `external`, or `composite` |
-| `slug` | No | Lowercase kebab-case; generated from `name` when omitted |
-| `summary` | No | Defaults to an empty string |
-| `descriptionMd` | No | Max 2,000 characters |
-| `isVirtual` | No | Defaults to `false` |
-| `isDownloadable` | No | Defaults to `false` |
-| `pricingMode` | No | `fixed` or `sum`; composite products only |
-| `externalUrl` | No | Absolute URL; external products only |
-| `buttonText` | No | Max 120 characters; external products only |
-| `requiresPrescription` | No | Defaults to `false` |
-| `requiresPetClaim` | No | Defaults to `false` |
-| `published` | No | Defaults to `false` |
-| `featured` | No | Defaults to `false` |
+- creation-to-purchase for all seven shapes through admin APIs only;
+- media presign/upload/register and public media URL;
+- publish checklist blockers (`PRODUCT_NOT_SELLABLE`);
+- SKU uniqueness and duplicate option combinations;
+- stock ledger deltas, absolute values, concurrent adjustments, and the
+  append-only trigger;
+- category hierarchy/cycle rejection;
+- unpublish → `409 ITEM_UNAVAILABLE` with the cart line preserved;
+- archive + admin-only restore;
+- `catalog:write` vs `catalog:publish`/`catalog:restore` permission split.
 
-The response is a `ProductDetailDto`. For a newly created product,
-`variants` is empty.
+Unit tests cover the checklist matrix and cart availability.
 
 ---
 
-# Validation and Invariants
+# Not covered in M12
 
-The handler performs these checks before writing:
-
-1. **Category parsing** — `categoryId` is parsed with `PrefixedId.tryAnyToUuid`
-   before touching Prisma so a malformed id returns `400`, not a database
-   error.
-2. **Category existence** — unknown categories return `400 VALIDATION_FAILED`.
-3. **Slug uniqueness** — a generated or supplied slug already in use returns
-   `400 VALIDATION_FAILED`.
-4. **Shape invariants** (`src/modules/commerce/application/product-shape.ts`):
-   - `external` requires `externalUrl`.
-   - `externalUrl` is rejected for every other product type.
-   - `composite` requires `pricingMode`.
-   - `pricingMode` is rejected for every other product type.
-
-The global validation pipe whitelists request bodies strictly, so unknown
-fields return `400 VALIDATION_FAILED`.
-
----
-
-# Test Coverage
-
-Covered by `test/commerce.e2e-spec.ts` under `admin products (catalog:write)`:
-
-| Behaviour | Asserted |
-|---|---|
-| Non-staff create | `403` |
-| Non-staff update | `403` |
-| Draft create | `201`, `published: false`, prefixed `prd_` id, generated slug |
-| Empty variants on create | `variants: []` |
-| Duplicate slug | `400 VALIDATION_FAILED` |
-| Unknown category | `400 VALIDATION_FAILED` |
-| Partial product update | `200`, fields merged, publication unchanged |
-| Unknown product update | `404 RESOURCE_NOT_FOUND` |
-| Variant stock update | `200`, stock/available quantity updated |
-| Variant/product mismatch | `404 RESOURCE_NOT_FOUND` |
-
-The route is also part of the OpenAPI contract diff gate.
-
----
-
-# Not Covered Yet
-
-The following are **not** part of product creation today:
-
-| Area | Status |
-|---|---|
-| Variant creation (SKU, price, currency, stock, weight, default flag) | No endpoint or create-time seeding |
-| Product images / media | No product media column or table |
-| Composite slot and option setup | Not created with the parent product |
-| Grouped product membership | Not created with the parent product |
-| Facets / filters | Not created with the parent product |
-| Category creation | No admin categories endpoint; categories must already exist |
-| Publish workflow | Only the `published` boolean; no review/approval transition |
-| Admin UI | API only |
-
-The only variant write surface is
-`PATCH /api/v1/admin/products/{id}` with a `variantId`, which **updates an
-existing variant** (stock/price maintenance). It does not create one.
-
-Downloadable products follow a separate path:
-`POST /api/v1/admin/products/{id}/download-files` creates a file record and a
-presigned upload URL.
-
----
-
-# Practical Implication
-
-A successful `POST /admin/products` produces a valid catalog record that can be
-read by staff and, once `published`, by public catalog reads. It has no variant,
-so it contributes no SKU or price and cannot be added to a cart.
-
-A complete "create a sellable product" flow requires either:
-
-1. A future admin variant-creation surface, or
-2. A controlled seed/import that creates variants out-of-band.
-
-Until then, product creation should be treated as **draft metadata creation**,
-not catalog onboarding end to end.
+- Storefront/admin UI.
+- Bulk CSV/ERP import.
+- Product reviews/ratings.
+- Shared media library search, renditions, and captions (M13).
+- Category translations/SEO metadata.
+- Search ranking/analytics.
+- Archived-product bulk restore (single restore is supported).
 
 ---
 
@@ -176,7 +193,8 @@ not catalog onboarding end to end.
 
 | Document | Relationship |
 |---|---|
-| `openapi/commerce.yaml` | Binding create/update contract |
-| `data-model/commerce.md` | `products`, `product_variants`, and related tables |
-| `implementations/api-plan.md` | Milestone sequencing (M3a commerce core, M3b composite/digital) |
-| `api-specification.md` | Error envelope and admin route conventions |
+| `openapi/commerce.yaml` | Binding create/update/publish contract |
+| `data-model/commerce.md` | `products`, variants, options, stock movements, media |
+| `../api-specification.md` | Error envelope, permissions, endpoint table |
+| `../architectural-decision-record.md` | ADR-0020 catalog onboarding |
+| `m12.md` | Implementation plan and decisions |

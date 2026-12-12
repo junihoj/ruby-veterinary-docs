@@ -66,12 +66,20 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | name | text | no | e.g. `Prescription Medication`, `Therapeutic Diets`, `General Pet Supplies` |
 | slug | text | no | Unique |
 | description | text | yes | |
+| parent_id | uuid | yes | M12 self-FK → `product_categories.id`; null = root |
 | sort_order | integer | no | |
 | created_at | timestamptz | no | |
+| updated_at | timestamptz | no | |
 
 **Indexes**
 
 - `uq_product_categories_slug` unique on `(slug)`
+- `ix_product_categories_parent` on `(parent_id, sort_order)`
+
+**Invariants**
+
+- Parent chain must not contain the category itself or any descendant (cycle guard in the handler)
+- A category with products or children can only be deleted with an explicit reassign target (M12)
 
 ## products
 
@@ -91,7 +99,11 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | button_text | text | yes | External only; CTA label, e.g. `Buy at partner` |
 | requires_prescription | boolean | no | True for Rx items; pharmacy hold engages at checkout. Derived for composite (OR of slot options); never true for external |
 | requires_pet_claim | boolean | no | Owner must associate a pet (links to clients.pets by id); derived for composite |
-| published | boolean | no | |
+| published | boolean | no | Public-read switch; kept in sync with `catalog_status` |
+| catalog_status | text | no | M12: `draft` \| `in_review` \| `published` \| `archived` |
+| published_at | timestamptz | yes | Set on publish; cleared on unpublish |
+| archived_at | timestamptz | yes | Set on archive; cleared on restore |
+| review_requested_at | timestamptz | yes | Set on submit-review |
 | featured | boolean | no | |
 | created_at | timestamptz | no | |
 | updated_at | timestamptz | no | |
@@ -100,6 +112,7 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 
 - `uq_products_slug` unique on `(slug)`
 - `ix_products_catalog` on `(published, category_id, featured)`
+- `ix_products_catalog_status` on `(catalog_status, updated_at desc)`
 
 **Invariants**
 
@@ -109,6 +122,7 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 - `composite` products have ≥ 1 slot; `fixed` pricing carries one default variant with the price; `sum` pricing has no purchasable variant
 - `is_virtual` / `is_downloadable` are set on `simple` and `variable` products (e.g. variable + downloadable); for `composite` and `grouped`, virtual/downloadable behaviour is derived from the selected or child items at quote time; never combined with `external`
 - Downloadable products reference ≥ 1 row in `product_download_files`
+- **M12 publishing:** `catalog_status` drives the workflow; `published` is the public-read switch and is always synchronised. The sellability checklist gates `draft|in_review → published`; routine edits to a published product do not re-run the full checklist. Existing published products are not retroactively hidden; the read-only sellability report lists current gaps.
 
 ## product_variants
 
@@ -127,12 +141,14 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | weight_grams | integer | yes | Shipping calc; null for virtual/downloadable items |
 | is_default | boolean | no | Default selection on PDP |
 | active | boolean | no | |
+| option_signature | text | yes | M12 sorted option-value ids; unique per product via partial index |
 | created_at | timestamptz | no | |
 | updated_at | timestamptz | no | |
 
 **Indexes**
 
 - `uq_product_variants_sku` unique on `(sku)`
+- `uq_product_variants_option_signature` unique on `(product_id, option_signature)` where not null
 - `ix_product_variants_product` on `(product_id, active)`
 - `ix_product_variants_low_stock` on `(active, stock_quantity)`
 
@@ -142,6 +158,92 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 - Low stock when available ≤ `coalesce(low_stock_threshold, LOW_STOCK_DEFAULT_THRESHOLD)` on an active variant; a per-variant override wins
 - `STOCK_CHANGED` at checkout when available stock dropped since quote
 - Virtual and downloadable variants carry no weight
+
+## product_options
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK |
+| product_id | uuid | no | FK → `products.id` (variable) |
+| name | text | no | e.g. `Size`, `Flavour` |
+| position | integer | no | |
+| created_at / updated_at | timestamptz | no | |
+
+Unique `(product_id, name)`.
+
+## product_option_values
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK |
+| option_id | uuid | no | FK → `product_options.id` |
+| value | text | no | e.g. `Small`, `Chicken` |
+| position | integer | no | |
+| created_at | timestamptz | no | |
+
+Unique `(option_id, value)`.
+
+## product_variant_option_values
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| variant_id | uuid | no | FK → `product_variants.id` |
+| option_value_id | uuid | no | FK → `product_option_values.id` |
+
+PK `(variant_id, option_value_id)`; index on `option_value_id`.
+
+**Invariants**
+
+- If a product defines options, every active variant carries exactly one value per option
+- `(product_id, option_signature)` is unique, so two variants cannot represent the same combination
+- Replacing options is refused while variant links exist (`VARIANT_OPTIONS_IN_USE`)
+
+## stock_movements
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `stm_…` |
+| variant_id | uuid | no | FK → `product_variants.id` |
+| delta | integer | no | Positive or negative |
+| resulting_quantity | integer | no | On-hand after the movement |
+| reason_code | text | no | `initial` \| `restock` \| `sale` \| `return` \| `adjustment` \| `damage` \| `correction` |
+| note | text | yes | Staff note |
+| actor_user_id | uuid | yes | Null for system/capture/refund |
+| created_at | timestamptz | no | |
+
+**Indexes**
+
+- `ix_stock_movements_variant_created` on `(variant_id, created_at desc)`
+- Append-only trigger blocks UPDATE/DELETE
+
+**Invariants**
+
+- `stock_quantity` equals the sum of movements from the `initial` baseline
+- Reservations are not movements; capture writes `sale`, refund restock writes `return`
+- Manual adjustments lock the variant row and append the movement in one transaction
+
+## product_media
+
+| Attribute | Type | Null | Notes |
+|-----------|------|------|-------|
+| id | uuid | no | PK; serialised `mda_…` |
+| product_id | uuid | no | FK → `products.id` |
+| object_key | text | no | Storage key |
+| mime_type | text | no | `image/jpeg` \| `image/png` \| `image/webp` |
+| byte_size | integer | no | |
+| width_px / height_px | integer | yes | |
+| alt_text | text | no | Required; publish blocks without it |
+| sort_order | integer | no | |
+| is_primary | boolean | no | One per product via partial unique index |
+| uploaded_by | uuid | yes | Staff user |
+| created_at | timestamptz | no | |
+| deleted_at | timestamptz | yes | Soft delete |
+
+**Indexes**
+
+- `ix_product_media_product_sort` on `(product_id, sort_order)`
+- `uq_product_media_primary` unique on `(product_id)` where primary and not deleted
+- `uq_product_media_object_key` unique on `(product_id, object_key)` where not deleted
 
 ## composite_slots
 
@@ -196,6 +298,7 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | id | uuid | no | PK |
 | grouped_product_id | uuid | no | FK → `products.id` (grouped) |
 | member_product_id | uuid | no | FK → `products.id` (simple/variable member) |
+| default_quantity | integer | no | M12; default 1 |
 | sort_order | integer | no | |
 | created_at | timestamptz | no | |
 
@@ -221,6 +324,7 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | mime_type | text | no | |
 | sort_order | integer | no | |
 | created_at | timestamptz | no | |
+| deleted_at | timestamptz | yes | M12 soft delete; existing grants remain |
 
 **Indexes**
 
@@ -228,8 +332,9 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 
 **Invariants**
 
-- A downloadable product references ≥ 1 file
+- A downloadable product references ≥ 1 non-deleted file
 - Files are served only through short-lived signed URLs issued by the API; bytes never pass through the API process (ADR-0009)
+- Deleting a file is soft; capture only issues grants for products with a non-deleted file
 
 ## product_download_grants
 
@@ -266,6 +371,7 @@ It does **not** own prescription decisions (Pharmacy emits events back), pet rec
 | value | text | no | e.g. `dog`, `puppy`, `joint_support` |
 | slug | text | no | Unique per type |
 | sort_order | integer | no | |
+| active | boolean | no | M12; inactive definitions are ignored by public filters |
 
 ## product_facets
 

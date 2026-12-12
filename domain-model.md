@@ -101,6 +101,31 @@ paid | fulfilling ──refund ledger──▶ refunded
 - Subscriptions are physical-only, require a stored payment method, and renew on
   the durable pg-boss schedule with dunning. Rx products are never auto-refilled.
 
+**M12 catalog lifecycle:**
+
+```text
+draft ──submit-review──▶ in_review ──publish──▶ published ──unpublish──▶ draft
+  │                          │                      │
+  └────────publish───────────┘                      └──archive──▶ archived
+        (review not required)                                     │
+                                                                  └──restore──▶ draft
+                                                                     (catalog:restore)
+```
+
+- Catalog onboarding is API-complete: variants, options, stock ledger, media,
+  categories, facets, composite slots/options, grouped members, and download
+  files.
+- Publishing is a validated transition (`422 PRODUCT_NOT_SELLABLE` with
+  machine-readable blockers), not a raw boolean flip. `catalog_status` drives
+  the workflow and `published` remains the public-read switch.
+- The stock ledger is append-only; manual adjustments, sales, and refund
+  restocks all write movements and reconcile to on-hand stock.
+- Existing published products are not retroactively hidden. A read-only
+  sellability report surfaces current debt; routine edits to live products are
+  not blocked by unrelated checklist gaps.
+- `catalog:publish` and `catalog:restore` are permission checks; default holder
+  is `practice_manager` only.
+
 ### Pharmacy Authorisation
 
 The clinical guardrail that sits inside checkout. This domain is small but carries the highest risk: no prescription-only product may leave without a veterinarian's decision.

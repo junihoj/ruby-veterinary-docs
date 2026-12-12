@@ -437,6 +437,55 @@ All jobs use `JobsPort`, are idempotent/conditional, and expose a public
 
 ---
 
+# M12 Catalog Onboarding Architecture
+
+## Repositories and services
+
+- `ProductRepository` owns the product aggregate: admin list/detail, variants,
+  option definitions, composite slots/options, grouped members, download files,
+  and publish status updates.
+- `CategoryRepository` owns the guarded category tree (cycles, delete/reassign).
+- `StockRepository` owns the locked stock adjustment transaction and ledger
+  reads; `stock-ledger.ts` appends movements from capture/refund paths.
+- `ProductMediaRepository` owns product media and primary-image uniqueness.
+- `CatalogFacetRepository` owns typed facet definitions and product links.
+- `SellabilityService` is the single checklist evaluator used by publish,
+  admin detail/list blocker counts, and the read-only debt report.
+
+## Media boundary
+
+M12 stores product images in `commerce.product_media` and uses the shared
+`ObjectStoragePort` for presign/HEAD/download URLs. Commerce never reads the
+`publishing` schema. M13 introduces the shared media library and migrates these
+rows by preserving object keys; no object is re-uploaded.
+
+## Workflow
+
+- `catalog_status` (`draft|in_review|published|archived`) is the workflow source
+  of truth; `published` stays the public-read switch and is synchronised.
+- `catalog:publish` gates publish/unpublish/archive; `catalog:restore` gates
+  restore. Both are permissions, not role checks.
+- The checklist runs only on publish/re-publish transitions. Routine edits to a
+  published product use field-level validation only; the sellability report
+  exposes any resulting gaps without hiding live products.
+- Every catalog write is audited; stock adjustments and publish/archive/restore
+  use explicit `@Audited` actions.
+
+## Cart availability
+
+Quote/checkout re-check product `published` and variant `active` (including
+composite components). Unavailable lines answer `409 ITEM_UNAVAILABLE` / a
+`checkoutBlockers` entry, while the cart line is preserved for the client to
+remove.
+
+## Contract
+
+All M12 routes are registered in `OPERATION_CONTRACTS` with response models,
+exported through the generated OpenAPI, baseline-checked, synced to the docs
+repo, and Spectral-linted in CI.
+
+---
+
 # Guiding Principle
 
 > **Frameworks are borrowed; boundaries are owned. A module that needs a new edge gets a facade or an event — never an import.**

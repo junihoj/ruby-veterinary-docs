@@ -93,7 +93,7 @@ Tokens: short-lived access token plus rotating refresh token (ADR-0011). Public 
 | `404` | `RESOURCE_NOT_FOUND` | Absent or hidden from this caller |
 | `409` | `IDEMPOTENCY_CONFLICT`, `STATE_CONFLICT`, `STOCK_CHANGED`, `EMAIL_TAKEN` | State conflict; safe to re-read and retry |
 | `413` | `UPLOAD_TOO_LARGE` | Upload exceeds size limits |
-| `422` | `PRESCRIPTION_PENDING`, `PRIMARY_VET_REQUIRED` | Business rule blocks completion (Rx hold; or an Rx line whose pet has no current primary-vet link) |
+| `422` | `PRESCRIPTION_PENDING`, `PRIMARY_VET_REQUIRED`, `PET_REQUIRED_FOR_PRESCRIPTION` | Business rule blocks completion (Rx hold; missing pet/vet link) |
 | `429` | `RATE_LIMITED` | Throttled; `Retry-After` header set |
 | `500` | `INTERNAL_ERROR` | Unexpected; request id logged for correlation |
 | `503` | `DEPENDENCY_UNAVAILABLE` | External provider down; graceful fallback applies |
@@ -205,7 +205,7 @@ Newsletter capture is double opt-in (M9): new and reactivated addresses are stor
 | `GET` | `/api/v1/products/:slug` | Public | Product detail; payload varies by type: variants (simple/variable), members (grouped), slots + options (composite), external URL/button (external), virtual/downloadable flags |
 | `GET`/`POST`/`PATCH`/`DELETE` | `/api/v1/cart`, `/api/v1/cart/items` | Bearer | Persistent cart; composite lines carry a `components` selection |
 | `POST` | `/api/v1/checkout/quote` | Bearer | Totals: tax, shipping, pickup; composite lines re-priced from selected options |
-| `POST` | `/api/v1/checkout` | Bearer | Place order; returns `PRESCRIPTION_PENDING` when Rx items present |
+| `POST` | `/api/v1/checkout` | Bearer | Place order; Rx carts create an `awaiting_prescription` hold (no payment) |
 | `GET` | `/api/v1/orders` | Bearer | Order history with fulfilment state |
 | `GET` | `/api/v1/orders/:id` | Bearer | Single order incl. Rx status and download grants |
 | `GET` | `/api/v1/orders/:id/downloads` | Bearer | Downloadable files granted on the order, with remaining counts and expiry |
@@ -214,7 +214,7 @@ Newsletter capture is double opt-in (M9): new and reactivated addresses are stor
 | `POST` | `/api/v1/admin/products` etc. | Staff (`catalog:write`) | Catalog maintenance across all seven product types |
 | `POST` | `/api/v1/admin/products/:id/download-files` | Staff (`catalog:write`) | Create a downloadable file record and receive a presigned PUT upload URL |
 
-Checkout accepts an `Idempotency-Key`; stock is reserved per variant or composite component (`STOCK_CHANGED` on conflict). `fulfilmentMethod` is `ship`, `pickup`, or `digital` (digital when every line is virtual/downloadable). Quote totals are deterministic: `taxTotal` is 20% of `subtotal`, `shippingTotal` is a flat £4.99 for `ship` and `0` for `pickup`/`digital`, and `grandTotal = subtotal + taxTotal + shippingTotal`. Prescription-only lines are rejected at add-to-cart (`422 PRESCRIPTION_PENDING`) until the prescription flow releases them.
+Checkout accepts an `Idempotency-Key`; stock is reserved per variant or composite component (`STOCK_CHANGED` on conflict). `fulfilmentMethod` is `ship`, `pickup`, or `digital` (digital when every line is virtual/downloadable). Quote totals are deterministic from the clinic configuration: `taxTotal` applies `VAT_RATE_PERCENT` to `subtotal`, `shippingTotal` is `SHIPPING_FLAT_AMOUNT` for `ship` and `0` for `pickup`/`digital`, and `grandTotal = subtotal + taxTotal + shippingTotal` in the clinic currency (NGN). Rx lines are accepted at add-to-cart when they name an owned pet; checkout creates the approve-then-pay hold.
 
 Composite lines carry a `components` selection validated against the product's slots (unknown slot/option or a per-slot count outside `minSelect`/`maxSelect` fails `400`); prices are re-read at quote — `fixed` from the parent's default variant, `sum` as the total of selected options with `price_override` substituting the candidate price. Derived flags apply to composite lines: prescription if any selected option product requires one (`422` at add), digital eligibility only when every selected component is virtual/downloadable.
 
@@ -505,6 +505,88 @@ When an external dependency fails, endpoints degrade rather than erroring into a
 
 - `POST /cart/items` for an Rx line without its pet is `422 PET_REQUIRED_FOR_PRESCRIPTION` (not a generic 400).
 - `OrderResponse` adds `paymentUrl`, `hasRxLines`, `reservationExpiresAt`, `refundedTotal`; `PaymentResponse` adds `checkoutUrl`, `refundedAmount`; `FulfilmentResponse` adds tracking/pickup timestamps; `QuoteResponse` adds advisory `checkoutBlockers`.
+
+---
+
+# M12 — Catalog Onboarding
+
+Catalog administration is permission-gated and audited. `catalog:write` covers
+draft creation and maintenance; `catalog:publish` covers publish/unpublish/
+archive; `catalog:restore` covers restoring an archived product. Default holder
+for all three is `practice_manager`; the checks are permissions, so roles can be
+granted later without code changes.
+
+## Admin product reads and workflow
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/api/v1/admin/products` | `catalog:write` | Drafts, filters, `blockerCount` |
+| GET | `/api/v1/admin/products/sellability-report` | `catalog:write` | Read-only published debt report |
+| GET | `/api/v1/admin/products/{id}` | `catalog:write` | Full detail + blockers |
+| POST | `/api/v1/admin/products/{id}/submit-review` | `catalog:write` | `draft → in_review` |
+| POST | `/api/v1/admin/products/{id}/publish` | `catalog:publish` | Checklist gate; `422 PRODUCT_NOT_SELLABLE` |
+| POST | `/api/v1/admin/products/{id}/unpublish` | `catalog:publish` | `published → draft` |
+| POST | `/api/v1/admin/products/{id}/archive` | `catalog:publish` | `→ archived` |
+| POST | `/api/v1/admin/products/{id}/restore` | `catalog:restore` | `archived → draft`; admin-only |
+
+`CATALOG_REVIEW_REQUIRED` (default `false`) controls whether `draft` must pass
+through `in_review` before publish. The checklist runs only on publish/re-publish
+transitions; routine edits to a published product are not blocked by unrelated
+checklist gaps. Publish blockers are returned in `error.details[]` with stable
+`code`/`field`/`issue` members.
+
+## Variants, options, stock, media, structures
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| POST | `/api/v1/admin/products/{id}/variants` | `catalog:write` | SKU unique; price/stock/options |
+| PATCH | `/api/v1/admin/variants/{id}` | `catalog:write` | Partial; option values |
+| POST | `/api/v1/admin/variants/{id}/deactivate` | `catalog:write` | Refuses last active variant of a published product |
+| POST | `/api/v1/admin/variants/{id}/stock-adjustments` | `catalog:write` | `{ mode: delta\|absolute, quantity, reasonCode, note? }`; writes ledger |
+| GET | `/api/v1/admin/variants/{id}/stock-movements` | `catalog:write` | Append-only ledger |
+| PUT | `/api/v1/admin/products/{id}/options` | `catalog:write` | Replace option definitions/values |
+| POST | `/api/v1/admin/media/presign` | `catalog:write` | Presigned PUT for a product image |
+| POST | `/api/v1/admin/products/{id}/media` | `catalog:write` | Register uploaded image; alt required |
+| PATCH/DELETE | `/api/v1/admin/products/{id}/media/{mediaId}` | `catalog:write` | Alt/order/primary; soft delete |
+| GET | `/api/v1/media/{id}` | Public | Short-lived image URL |
+| GET | `/api/v1/product-categories` | Public | Category tree with published counts |
+| GET/POST | `/api/v1/admin/product-categories` | `catalog:write` | Tree / create |
+| PATCH/DELETE | `/api/v1/admin/product-categories/{id}` | `catalog:write` | Cycle/delete/reassign guards |
+| GET/POST | `/api/v1/admin/catalog-facets` | `catalog:write` | Facet definitions |
+| PATCH/DELETE | `/api/v1/admin/catalog-facets/{id}` | `catalog:write` | Refused while linked |
+| PUT | `/api/v1/admin/products/{id}/facets` | `catalog:write` | Replace product facets |
+| POST | `/api/v1/admin/products/{id}/slots` | `catalog:write` | Composite slot |
+| PATCH/DELETE | `/api/v1/admin/slots/{id}` | `catalog:write` | Slot maintenance |
+| POST | `/api/v1/admin/slots/{id}/options` | `catalog:write` | Slot option |
+| PATCH/DELETE | `/api/v1/admin/slot-options/{id}` | `catalog:write` | Option maintenance |
+| PUT | `/api/v1/admin/products/{id}/members` | `catalog:write` | Grouped members + quantities |
+| GET | `/api/v1/admin/products/{id}/download-files` | `catalog:write` | Active files |
+| PATCH/DELETE | `/api/v1/admin/download-files/{id}` | `catalog:write` | Rename/reorder/soft delete |
+
+## M12 error codes
+
+| Code | Status | When |
+|---|---|---|
+| `PRODUCT_NOT_SELLABLE` | 422 | Publish checklist failed; `details[]` carries blockers |
+| `INVALID_CATALOG_TRANSITION` | 409 | Illegal publish/unpublish/archive/restore transition |
+| `SKU_ALREADY_EXISTS` | 409 | Duplicate variant SKU |
+| `VARIANT_COMBINATION_EXISTS` | 422 | Duplicate option combination |
+| `VARIANT_OPTIONS_IN_USE` | 422 | Option replace would orphan variants |
+| `LAST_ACTIVE_VARIANT` | 409 | Deactivating the last active variant of a published product |
+| `STOCK_ADJUSTMENT_INVALID` / `STOCK_BELOW_RESERVED` | 422 | Invalid stock result |
+| `CATEGORY_CYCLE` | 422 | Parent would create a cycle |
+| `CATEGORY_NOT_EMPTY` | 409 | Delete with dependents and no reassign target |
+| `FACET_IN_USE` | 409 | Delete a linked facet |
+| `MEDIA_ALT_TEXT_REQUIRED` / `MEDIA_TYPE_NOT_ALLOWED` / `MEDIA_NOT_UPLOADED` | 422 | Image validation |
+| `ITEM_UNAVAILABLE` | 409 | Cart/checkout line product unpublished or variant inactive |
+
+## M12 permissions matrix
+
+| Permission | practice_manager | receptionist | veterinarian | vet_technician |
+|---|---|---|---|---|
+| `catalog:write` | ✓ | — | — | — |
+| `catalog:publish` | ✓ | — | — | — |
+| `catalog:restore` | ✓ | — | — | — |
 
 ---
 
