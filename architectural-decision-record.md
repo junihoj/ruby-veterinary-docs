@@ -685,3 +685,45 @@ audit trail, and unpublishing had no checkout consequence.
 # Guiding Principle
 
 > **Write the decision down while the alternatives are still fresh. A decision that cannot be reconstructed from its context was never really made.**
+
+---
+
+## ADR-0021 — Owner-local media, staff invitations, and token-version invalidation
+
+**Status:** Accepted (M13)
+
+### Context
+Media was fragmented: `publishing.media_assets` was unused, M12 added
+`commerce.product_media`, while articles, staff profiles, and services each held
+a bare object key. Presigned PUTs cannot enforce size/content type and there was
+no lifecycle for pending uploads. Staff accounts were seed-only, access tokens
+were stateless, and deactivation could not invalidate an unexpired token.
+
+### Decision
+1. **Owner-local media metadata.** No shared media table, `cms`/`media` schema,
+   `MediaModule`, or processing service. Each owner keeps its metadata and
+   reads its image in the same query.
+2. **Shared storage primitives only.** Extend `ObjectStoragePort` with
+   head/get/put/delete, take the bucket from `S3Config`, and add pure helper
+   functions (`inspectImage`, `generateMediaKey`, `planRenditions`,
+   `confirmStoredMedia`, `deleteStoredMedia`).
+3. **Mandatory confirm.** Request-upload creates a `pending` row and a
+   server-generated key; confirm reads the object, validates magic bytes,
+   dimensions, byte/pixel limits, stores SHA-256/renditions, and marks it
+   `ready`.
+4. **Content permission split.** `content:write` never implies
+   `content:publish` or `content:delete`.
+5. **Signed, one-time staff invitations.** Store only a hash/jti with expiry;
+   no password is generated, returned, or emailed.
+6. **Token versioning.** Access tokens carry `ver`; a short in-process
+   `TokenVersionStore` cache (45s) is invalidated on bumps and falls back to an
+   indexed `identity.users.token_version` read, failing closed. Redis can
+   replace it behind the same interface.
+
+### Consequences
+- The confirm sequence is repeated per owner (short; extract a helper if it
+  drifts).
+- Cross-context reuse of an image requires separate metadata or a re-upload.
+- No central registry/usage tracking; owners own cleanup and deletion.
+- Token-version memory cache can be stale for up to 45s only if an invalidation
+  is missed; the DB fallback fails closed.

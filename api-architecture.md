@@ -489,3 +489,34 @@ repo, and Spectral-linted in CI.
 # Guiding Principle
 
 > **Frameworks are borrowed; boundaries are owned. A module that needs a new edge gets a facade or an event — never an import.**
+
+---
+
+## M13 — Storage, token versions, and cache invalidation
+
+### Storage
+`ObjectStoragePort` adds `headObject`, `getObject`, `putObject`, and
+`deleteObject`. `S3_BUCKET` comes from `S3Config` (no hardcoded bucket). The
+adapter remains S3-shaped and image-agnostic.
+
+Shared pure helpers in `src/shared/storage/image-inspection.ts`:
+`generateMediaKey`, `inspectImage` (magic bytes + `sharp` + SHA-256), 
+`planRenditions`, `generateRenditions`, `confirmStoredMedia`, and
+`deleteStoredMedia`. They contain no DI state and know nothing about owners.
+
+Each owner exposes request-upload/confirm/update/remove endpoints and owns its
+cleanup job. A confirm is mandatory because a presigned PUT cannot enforce size
+or content type.
+
+### Token version
+`shared/auth/token-version.store.ts` defines `TokenVersionStore`. The default
+`PrismaTokenVersionStore` keeps an in-process `Map<userId, version>` with a 45s
+TTL, invalidates immediately on a bump, reads only `token_version`/`status` on
+a miss, and fails closed. `AuthGuard` checks the `ver` claim against it.
+`IdentityAccessModule` is `@Global` so shared auth can inject the store without a
+shared → identity import. A Redis implementation can replace it later.
+
+### Cache
+`CachePort.deleteByPrefix(prefix)` supports M13 content invalidation. Admin
+content writes clear `content:` entries; public reads keep their HTTP
+`Cache-Control` headers.

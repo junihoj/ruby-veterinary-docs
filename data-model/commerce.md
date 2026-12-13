@@ -746,3 +746,19 @@ any non-terminal -> cancelled
 # Guiding Principle
 
 > **Commerce is a promise about money and stock. Snapshot prices at placement, reserve honestly, and let the pharmacy guardrail decide what may actually ship.**
+
+---
+
+## M13 — Product media standardisation
+
+`commerce.product_media` gains:
+- `status` (`pending | ready | rejected`, default `ready`)
+- `checksum text`
+- `decorative boolean` (default false)
+- `renditions jsonb`
+- `updated_at timestamptz`
+- nullable `alt_text`
+
+The confirm flow validates the real image (magic bytes, dimensions, byte/pixel
+limits) and stores SHA-256. Existing M12 rows keep their ids and become
+`status='ready'`. There is no `media_asset_id` and no cross-schema FK.

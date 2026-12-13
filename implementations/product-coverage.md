@@ -198,3 +198,12 @@ Unit tests cover the checklist matrix and cart availability.
 | `../api-specification.md` | Error envelope, permissions, endpoint table |
 | `../architectural-decision-record.md` | ADR-0020 catalog onboarding |
 | `m12.md` | Implementation plan and decisions |
+
+---
+
+## M13 — Owner-local media note
+
+M13 does not introduce a shared media library. Product images remain in
+`commerce.product_media`; staff photos and service images are columns on their
+own rows; CMS images live in `publishing.article_images`. Upload/confirm/cleanup
+are per owner, using shared storage primitives and `StoredMedia`.

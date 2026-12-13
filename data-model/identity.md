@@ -205,3 +205,43 @@ No other schema copies email, password hash, or role rows.
 # Guiding Principle
 
 > **Identity is boring on purpose. Everything interesting in this product happens after this schema says the actor is allowed to be there.**
+
+---
+
+## M13 — Staff accounts and token invalidation
+
+### `identity.users`
+- `password_hash` becomes nullable: invited users have no password until they
+  accept an invitation.
+- `status` adds `invited` (`active | invited | suspended | deleted`).
+- `token_version integer not null default 0` — access tokens carry `ver`; a
+  stale version is rejected by `AuthGuard`.
+
+### `identity.staff_invitations` (new)
+One-time set-password invitations:
+
+| Column | Notes |
+|---|---|
+| `id` | PK |
+| `user_id` | FK → users |
+| `token_hash` | SHA-256 of the signed invitation token |
+| `jti` | unique one-time id |
+| `expires_at` | invitation expiry |
+| `used_at` / `revoked_at` | single-use and resend/revocation markers |
+| `created_by` | inviting manager |
+| `created_at` | |
+
+Indexes: unique `token_hash`, unique `jti`, `(user_id, expires_at)`.
+
+### Staff administration rules
+- Invitations are signed HMAC tokens; no password is generated, returned, or
+  emailed.
+- Accept sets an Argon2id password, activates the user, bumps `token_version`,
+  revokes old refresh sessions, and returns tokens.
+- Role changes bump `token_version` and revoke nothing else; the next request
+  with an old token fails.
+- Deactivation suspends the account, bumps `token_version`, and revokes all
+  refresh sessions. Reactivation bumps `token_version` again.
+- A manager cannot change their own roles (`403 SELF_ROLE_CHANGE_FORBIDDEN`) and
+  the last active `practice_manager` cannot be removed or deactivated
+  (`409 LAST_PRACTICE_MANAGER`).

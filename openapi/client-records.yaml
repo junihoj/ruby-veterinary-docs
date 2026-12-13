@@ -850,10 +850,73 @@ components:
     RefreshRequestDto:
       type: object
       properties: {}
+    CreateStaffAccountDto:
+      type: object
+      properties: {}
+    UpdateStaffAccountDto:
+      type: object
+      properties: {}
+    UpdateStaffRolesDto:
+      type: object
+      properties: {}
+    DeactivateStaffAccountDto:
+      type: object
+      properties: {}
+    AcceptStaffInvitationDto:
+      type: object
+      properties: {}
+    AdminCreateServiceDto:
+      type: object
+      properties: {}
+    AdminUpdateServiceDto:
+      type: object
+      properties: {}
+    AdminCreateStaffProfileDto:
+      type: object
+      properties: {}
+    AdminUpdateStaffProfileDto:
+      type: object
+      properties: {}
+    AdminReplaceHoursDto:
+      type: object
+      properties: {}
+    AdminCreateHourExceptionDto:
+      type: object
+      properties: {}
+    AdminUpdateHourExceptionDto:
+      type: object
+      properties: {}
+    AdminUpdateClinicContactDto:
+      type: object
+      properties: {}
+    AdminDocumentPresignDto:
+      type: object
+      properties: {}
+    AdminCreateDocumentDto:
+      type: object
+      properties: {}
+    AdminUpdateDocumentDto:
+      type: object
+      properties: {}
+    AdminReplaceDocumentDto:
+      type: object
+      properties: {}
+    AdminRequestImageUploadDto:
+      type: object
+      properties: {}
+    AdminUpdateImageDto:
+      type: object
+      properties: {}
     CreateArticleDto:
       type: object
       properties: {}
     UpdateArticleDto:
+      type: object
+      properties: {}
+    AdminRequestArticleImageDto:
+      type: object
+      properties: {}
+    AdminUpdateArticleImageDto:
       type: object
       properties: {}
     CreateCategoryDto:
@@ -968,6 +1031,9 @@ components:
       type: object
       properties: {}
     AdminProductMediaDto:
+      type: object
+      properties: {}
+    AdminRequestProductMediaDto:
       type: object
       properties: {}
     AdminUpdateProductMediaDto:
@@ -1199,6 +1265,75 @@ components:
         - opensAt
         - closesAt
         - closed
+    ClinicHourExceptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        startsOn:
+          type: string
+        endsOn:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+        label:
+          type: object
+          nullable: true
+      required:
+        - id
+        - startsOn
+        - endsOn
+        - opensAt
+        - closesAt
+        - closed
+        - label
+    EffectiveClinicHoursResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+        source:
+          type: string
+          enum:
+            - standard
+            - exception
+      required:
+        - date
+        - opensAt
+        - closesAt
+        - closed
+        - source
+    UpcomingClinicExceptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        startsOn:
+          type: string
+        endsOn:
+          type: string
+        label:
+          type: object
+          nullable: true
+      required:
+        - id
+        - startsOn
+        - endsOn
+        - label
     ClinicHoursResponse:
       type: object
       properties:
@@ -1214,11 +1349,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClinicHolidayHoursResponse"
+        exceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicHourExceptionResponse"
+        effectiveToday:
+          $ref: "#/components/schemas/EffectiveClinicHoursResponse"
+        upcomingExceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpcomingClinicExceptionResponse"
       required:
         - timezone
         - openNow
         - standard
         - holidays
+        - exceptions
+        - effectiveToday
+        - upcomingExceptions
     ClinicAddressResponse:
       type: object
       properties:
@@ -1244,6 +1392,17 @@ components:
         - region
         - postalCode
         - country
+    SocialLinksResponse:
+      type: object
+      properties:
+        facebook:
+          type: string
+        instagram:
+          type: string
+        x:
+          type: string
+        linkedin:
+          type: string
     ClinicContactResponse:
       type: object
       properties:
@@ -1255,15 +1414,68 @@ components:
           type: string
         emergencyPhone:
           type: string
+        email:
+          type: object
+          nullable: true
         whatsappDisplay:
           type: object
           nullable: true
+        mapUrl:
+          type: object
+          nullable: true
+        socialLinks:
+          $ref: "#/components/schemas/SocialLinksResponse"
       required:
         - name
         - address
         - mainPhone
         - emergencyPhone
+        - email
         - whatsappDisplay
+        - mapUrl
+    MediaImageRenditionResponse:
+      type: object
+      properties:
+        kind:
+          type: string
+        url:
+          type: string
+        widthPx:
+          type: number
+        heightPx:
+          type: number
+      required:
+        - kind
+        - url
+        - widthPx
+        - heightPx
+    MediaImageResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        widthPx:
+          type: object
+          nullable: true
+        heightPx:
+          type: object
+          nullable: true
+        altText:
+          type: object
+          nullable: true
+        decorative:
+          type: boolean
+        renditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaImageRenditionResponse"
+      required:
+        - url
+        - widthPx
+        - heightPx
+        - altText
+        - decorative
+        - renditions
     ServiceSummaryResponse:
       type: object
       properties:
@@ -1285,6 +1497,8 @@ components:
           type: string
         featured:
           type: boolean
+        image:
+          $ref: "#/components/schemas/MediaImageResponse"
       required:
         - id
         - name
@@ -1315,6 +1529,8 @@ components:
           type: string
         featured:
           type: boolean
+        image:
+          $ref: "#/components/schemas/MediaImageResponse"
         descriptionMd:
           type: object
           nullable: true
@@ -1354,6 +1570,8 @@ components:
         photoUrl:
           type: object
           nullable: true
+        photo:
+          $ref: "#/components/schemas/MediaImageResponse"
         specialisms:
           type: array
           items:
@@ -1379,17 +1597,24 @@ components:
         description:
           type: object
           nullable: true
+        category:
+          type: object
+          nullable: true
         mimeType:
           type: string
         byteSize:
           type: number
+        updatedAt:
+          type: string
       required:
         - id
         - title
         - slug
         - description
+        - category
         - mimeType
         - byteSize
+        - updatedAt
     ClinicDocumentDownloadResponse:
       type: object
       properties:
@@ -1427,6 +1652,11 @@ components:
           type: object
           nullable: true
         altText:
+          type: object
+          nullable: true
+        decorative:
+          type: boolean
+        status:
           type: string
         sortOrder:
           type: number
@@ -3081,6 +3311,22 @@ components:
         - objectKey
         - uploadUrl
         - expiresIn
+    MediaUploadTicketResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - id
+        - objectKey
+        - uploadUrl
+        - expiresIn
     MediaUrlResponse:
       type: object
       properties:
@@ -4075,6 +4321,50 @@ components:
         - metaDescription
         - canonicalPath
         - noIndex
+    ArticleImageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        role:
+          type: string
+        url:
+          type: object
+          nullable: true
+        widthPx:
+          type: object
+          nullable: true
+        heightPx:
+          type: object
+          nullable: true
+        altText:
+          type: object
+          nullable: true
+        caption:
+          type: object
+          nullable: true
+        decorative:
+          type: boolean
+        status:
+          type: string
+        sortOrder:
+          type: number
+        renditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaImageRenditionResponse"
+      required:
+        - id
+        - role
+        - url
+        - widthPx
+        - heightPx
+        - altText
+        - caption
+        - decorative
+        - status
+        - sortOrder
+        - renditions
     ArticleDetailResponse:
       type: object
       properties:
@@ -4118,6 +4408,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ArticleSummaryResponse"
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleImageResponse"
       required:
         - id
         - slug
@@ -4132,6 +4426,7 @@ components:
         - updatedAt
         - bodyMd
         - related
+        - images
     CategoryResponse:
       type: object
       properties:
@@ -4701,6 +4996,301 @@ components:
         - visibility
         - body
         - createdAt
+    AdminServiceResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        descriptionMd:
+          type: object
+          nullable: true
+        baselinePrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        category:
+          type: string
+        featured:
+          type: boolean
+        requiresAppointment:
+          type: boolean
+        published:
+          type: boolean
+        sortOrder:
+          type: number
+        image:
+          $ref: "#/components/schemas/MediaImageResponse"
+        imageStatus:
+          type: object
+          nullable: true
+      required:
+        - id
+        - name
+        - slug
+        - summary
+        - descriptionMd
+        - baselinePrice
+        - currency
+        - category
+        - featured
+        - requiresAppointment
+        - published
+        - sortOrder
+    AdminStaffProfileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: string
+        credentials:
+          type: array
+          items:
+            type: string
+        accreditations:
+          type: array
+          items:
+            type: string
+        bioMd:
+          type: object
+          nullable: true
+        specialisms:
+          type: array
+          items:
+            type: string
+        published:
+          type: boolean
+        sortOrder:
+          type: number
+        photo:
+          $ref: "#/components/schemas/MediaImageResponse"
+        photoStatus:
+          type: object
+          nullable: true
+      required:
+        - id
+        - userId
+        - displayName
+        - title
+        - credentials
+        - accreditations
+        - bioMd
+        - specialisms
+        - published
+        - sortOrder
+        - photoStatus
+    AdminHourExceptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        startsOn:
+          type: string
+        endsOn:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+        label:
+          type: object
+          nullable: true
+      required:
+        - id
+        - startsOn
+        - endsOn
+        - opensAt
+        - closesAt
+        - closed
+        - label
+    AdminClinicHoursResponse:
+      type: object
+      properties:
+        timezone:
+          type: string
+        standard:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicStandardHoursResponse"
+        exceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminHourExceptionResponse"
+      required:
+        - timezone
+        - standard
+        - exceptions
+    AdminClinicContactResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          $ref: "#/components/schemas/ClinicAddressResponse"
+        mainPhone:
+          type: string
+        emergencyPhone:
+          type: string
+        email:
+          type: object
+          nullable: true
+        whatsappDisplay:
+          type: object
+          nullable: true
+        mapUrl:
+          type: object
+          nullable: true
+        socialLinks:
+          $ref: "#/components/schemas/SocialLinksResponse"
+        timezone:
+          type: string
+      required:
+        - name
+        - address
+        - mainPhone
+        - emergencyPhone
+        - email
+        - whatsappDisplay
+        - mapUrl
+        - timezone
+    AdminDocumentVersionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        version:
+          type: number
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        createdAt:
+          type: string
+      required:
+        - id
+        - version
+        - mimeType
+        - byteSize
+        - createdAt
+    AdminDocumentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: object
+          nullable: true
+        category:
+          type: object
+          nullable: true
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        published:
+          type: boolean
+        updatedAt:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDocumentVersionResponse"
+      required:
+        - id
+        - title
+        - slug
+        - description
+        - category
+        - mimeType
+        - byteSize
+        - published
+        - updatedAt
+        - versions
+    UploadTicketResponse:
+      type: object
+      properties:
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - objectKey
+        - uploadUrl
+        - expiresIn
+    StaffAccountResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: object
+          nullable: true
+        phone:
+          type: object
+          nullable: true
+        status:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        lastLoginAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        staffProfileId:
+          type: object
+          nullable: true
+      required:
+        - id
+        - email
+        - displayName
+        - phone
+        - status
+        - roles
+        - lastLoginAt
+        - createdAt
+        - staffProfileId
+    StaffInvitationIssuedResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+        email:
+          type: string
+        expiresAt:
+          type: string
+        invitationUrl:
+          type: string
+      required:
+        - userId
+        - email
+        - expiresAt
     PaginationMetaResponse:
       type: object
       properties:

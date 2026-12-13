@@ -231,3 +231,22 @@ severity using its existing dedupe/alert path (no second alert writer).
 # Guiding Principle
 
 > **Domains talk through facts, not through each other's tables. If a behaviour cannot be expressed as something that happened, it is not yet designed.**
+
+---
+
+## M13 — Staff account events
+
+All identity events carry ids/roles/URLs only. No password is ever present.
+
+| Event | Payload | Consumer |
+|---|---|---|
+| `StaffInvited` | userId, email, displayName, invitationUrl, expiresAt, invitedBy | Notifications (`staff-invitation`) |
+| `StaffInvitationAccepted` | userId, invitationId | audit/operations (optional) |
+| `StaffRoleGranted` | userId, role, actorUserId | Notifications (`staff-role-changed`) |
+| `StaffRoleRevoked` | userId, role, actorUserId | Notifications (`staff-role-changed`) |
+| `StaffDeactivated` | userId, actorUserId, reason? | audit/operations |
+| `StaffReactivated` | userId, actorUserId | audit/operations |
+
+The invitation URL is a signed, expiring, one-time link; it contains no
+password. Events are persisted through the outbox and registered in
+`INTEGRATION_EVENT_TYPES`.

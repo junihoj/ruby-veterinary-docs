@@ -288,3 +288,25 @@ projection rules:
 # Guiding Principle
 
 > **Clinician-authored content is the trust engine. Ship it fast, keep it findable, and never let a draft leak into the public web.**
+
+---
+
+## M13 — Owner-local CMS images
+
+### `publishing.article_images` (new)
+One row per CMS/article image (never a shared media table):
+`article_id`, `role` (`cover | inline`), `object_key`, `mime_type`,
+`byte_size`, `width_px`, `height_px`, `checksum`, `alt_text`, `caption`,
+`decorative`, `status` (`pending | ready | rejected`), `sort_order`,
+`renditions jsonb`, `uploaded_by`, timestamps, `deleted_at`.
+
+Partial unique `(article_id) WHERE role = 'cover' AND deleted_at IS NULL`;
+index `(article_id, sort_order)`.
+
+`publishing.articles.cover_object_key` is retained for one release. The public
+presenter prefers a ready cover row and falls back to the legacy key. Existing
+cover keys were backfilled as `role='cover'`, `status='ready'`, alt null; live
+articles are not hidden, but the next publish surfaces the alt blocker.
+
+### `publishing.media_assets`
+Dropped. No Prisma model, code path, seed row, or raw SQL/FK referenced it.

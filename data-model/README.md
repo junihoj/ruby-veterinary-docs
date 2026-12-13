@@ -103,3 +103,19 @@ Identifiers are prefixed opaque strings at the API boundary (`usr_`, `ord_`, `rx
 # Guiding Principle
 
 > **The model is the domain made concrete. If a column cannot be traced to a rule the clinic actually has, it does not belong in the schema.**
+
+---
+
+## M13 — Owner-local image metadata
+
+There is no shared media schema, table, module, or processing service. Each
+owning context keeps its own image metadata:
+
+- products → `commerce.product_media`
+- staff photos / service images → columns on `content.staff_profiles` /
+  `content.services`
+- CMS/article images → `publishing.article_images`
+
+All owners use the shared `StorageModule`/`ObjectStoragePort` plus pure helper
+functions in `src/shared/storage/`. Reading an entity with its image remains a
+single query.

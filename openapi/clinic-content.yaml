@@ -273,6 +273,1459 @@ paths:
         - Clinic
       security: []
       x-required-permissions: []
+  /admin/services:
+    get:
+      operationId: listAdminServices
+      parameters:
+        - name: status
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: q
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: category
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: limit
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Draft and published services with images
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    post:
+      operationId: adminCreateService
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateServiceDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Create a draft service
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/services/{id}:
+    get:
+      operationId: getAdminService
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Service detail
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    patch:
+      operationId: adminUpdateService
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateServiceDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Edit a service without publishing
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    delete:
+      operationId: adminDeleteService
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Soft-delete a service and its image
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:delete
+  /admin/services/{id}/publish:
+    post:
+      operationId: adminPublishService
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Publish a service (alt-text gate)
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/services/{id}/unpublish:
+    post:
+      operationId: adminUnpublishService
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Unpublish a service
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/services/{id}/archive:
+    post:
+      operationId: adminArchiveService
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Archive a service (off the public catalogue)
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/staff-profiles:
+    get:
+      operationId: listAdminStaffProfiles
+      parameters:
+        - name: status
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: q
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: limit
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Draft and published staff profiles
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    post:
+      operationId: adminCreateStaffProfile
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateStaffProfileDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Create a draft staff profile
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/staff-profiles/{id}:
+    get:
+      operationId: getAdminStaffProfile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Staff profile detail
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    patch:
+      operationId: adminUpdateStaffProfile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateStaffProfileDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Edit a staff profile
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    delete:
+      operationId: adminDeleteStaffProfile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Soft-delete a staff profile and its photo
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:delete
+  /admin/staff-profiles/{id}/publish:
+    post:
+      operationId: adminPublishStaffProfile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Publish a staff profile (photo alt gate)
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/staff-profiles/{id}/unpublish:
+    post:
+      operationId: adminUnpublishStaffProfile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Unpublish a staff profile
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/staff-profiles/{id}/archive:
+    post:
+      operationId: adminArchiveStaffProfile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Archive a staff profile
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/clinic/hours:
+    get:
+      operationId: getAdminClinicHours
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminClinicHoursResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Weekly schedule and dated exceptions
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    put:
+      operationId: adminReplaceClinicHours
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReplaceHoursDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminClinicHoursResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Replace the seven-day schedule atomically
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/clinic/hour-exceptions:
+    get:
+      operationId: listAdminHourExceptions
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminHourExceptionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Dated hour exceptions
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    post:
+      operationId: adminCreateHourException
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateHourExceptionDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminHourExceptionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Create a date-range exception
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/clinic/hour-exceptions/{id}:
+    patch:
+      operationId: adminUpdateHourException
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateHourExceptionDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminHourExceptionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Update a date-range exception
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    delete:
+      operationId: adminDeleteHourException
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Delete a date-range exception
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:delete
+  /admin/clinic/contact:
+    get:
+      operationId: getAdminClinicContact
+      parameters: []
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminClinicContactResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Clinic contact details
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    patch:
+      operationId: adminUpdateClinicContact
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateClinicContactDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminClinicContactResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Update clinic contact details
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/documents:
+    get:
+      operationId: listAdminDocuments
+      parameters:
+        - name: limit
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminDocumentResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: All documents including drafts
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    post:
+      operationId: adminCreateDocument
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateDocumentDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminDocumentResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Register a version-1 document
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/documents/presign:
+    post:
+      operationId: adminPresignDocumentUpload
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminDocumentPresignDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/UploadTicketResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Presign a PDF document upload
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/documents/{id}:
+    patch:
+      operationId: adminUpdateDocument
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateDocumentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminDocumentResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Update document metadata
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    delete:
+      operationId: adminDeleteDocument
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Soft-delete a document
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:delete
+  /admin/documents/{id}/replace:
+    post:
+      operationId: adminReplaceDocumentFile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminReplaceDocumentDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminDocumentResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Replace the file and archive the previous version
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/documents/{id}/versions:
+    get:
+      operationId: listDocumentVersions
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminDocumentVersionResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Archived document versions
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/services/{id}/image/request-upload:
+    post:
+      operationId: adminRequestServiceImageUpload
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRequestImageUploadDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/MediaUploadTicketResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Presign a service image upload
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/services/{id}/image/confirm:
+    post:
+      operationId: adminConfirmServiceImage
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Validate and store the uploaded service image
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/services/{id}/image:
+    patch:
+      operationId: adminUpdateServiceImage
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateImageDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminServiceResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Update image alt text or decorative flag
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    delete:
+      operationId: adminRemoveServiceImage
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Delete the service image and its renditions
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/staff-profiles/{id}/photo/request-upload:
+    post:
+      operationId: adminRequestStaffPhotoUpload
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRequestImageUploadDto"
+      responses:
+        "201":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/MediaUploadTicketResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Presign a staff photo upload
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/staff-profiles/{id}/photo/confirm:
+    post:
+      operationId: adminConfirmStaffPhoto
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Validate and store the uploaded staff photo
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+  /admin/staff-profiles/{id}/photo:
+    patch:
+      operationId: adminUpdateStaffPhoto
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateImageDto"
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminStaffProfileResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Update photo alt text or decorative flag
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
+    delete:
+      operationId: adminRemoveStaffPhoto
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "204":
+          description: ""
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Delete the staff photo and its renditions
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:write
 info:
   title: ruby-veterinary Clinic Content API
   description: "Modular monolith API for the ruby-veterinary clinic platform. Every 2xx response is
@@ -330,10 +1783,73 @@ components:
     RefreshRequestDto:
       type: object
       properties: {}
+    CreateStaffAccountDto:
+      type: object
+      properties: {}
+    UpdateStaffAccountDto:
+      type: object
+      properties: {}
+    UpdateStaffRolesDto:
+      type: object
+      properties: {}
+    DeactivateStaffAccountDto:
+      type: object
+      properties: {}
+    AcceptStaffInvitationDto:
+      type: object
+      properties: {}
+    AdminCreateServiceDto:
+      type: object
+      properties: {}
+    AdminUpdateServiceDto:
+      type: object
+      properties: {}
+    AdminCreateStaffProfileDto:
+      type: object
+      properties: {}
+    AdminUpdateStaffProfileDto:
+      type: object
+      properties: {}
+    AdminReplaceHoursDto:
+      type: object
+      properties: {}
+    AdminCreateHourExceptionDto:
+      type: object
+      properties: {}
+    AdminUpdateHourExceptionDto:
+      type: object
+      properties: {}
+    AdminUpdateClinicContactDto:
+      type: object
+      properties: {}
+    AdminDocumentPresignDto:
+      type: object
+      properties: {}
+    AdminCreateDocumentDto:
+      type: object
+      properties: {}
+    AdminUpdateDocumentDto:
+      type: object
+      properties: {}
+    AdminReplaceDocumentDto:
+      type: object
+      properties: {}
+    AdminRequestImageUploadDto:
+      type: object
+      properties: {}
+    AdminUpdateImageDto:
+      type: object
+      properties: {}
     CreateArticleDto:
       type: object
       properties: {}
     UpdateArticleDto:
+      type: object
+      properties: {}
+    AdminRequestArticleImageDto:
+      type: object
+      properties: {}
+    AdminUpdateArticleImageDto:
       type: object
       properties: {}
     CreateCategoryDto:
@@ -448,6 +1964,9 @@ components:
       type: object
       properties: {}
     AdminProductMediaDto:
+      type: object
+      properties: {}
+    AdminRequestProductMediaDto:
       type: object
       properties: {}
     AdminUpdateProductMediaDto:
@@ -679,6 +2198,75 @@ components:
         - opensAt
         - closesAt
         - closed
+    ClinicHourExceptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        startsOn:
+          type: string
+        endsOn:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+        label:
+          type: object
+          nullable: true
+      required:
+        - id
+        - startsOn
+        - endsOn
+        - opensAt
+        - closesAt
+        - closed
+        - label
+    EffectiveClinicHoursResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+        source:
+          type: string
+          enum:
+            - standard
+            - exception
+      required:
+        - date
+        - opensAt
+        - closesAt
+        - closed
+        - source
+    UpcomingClinicExceptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        startsOn:
+          type: string
+        endsOn:
+          type: string
+        label:
+          type: object
+          nullable: true
+      required:
+        - id
+        - startsOn
+        - endsOn
+        - label
     ClinicHoursResponse:
       type: object
       properties:
@@ -694,11 +2282,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ClinicHolidayHoursResponse"
+        exceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicHourExceptionResponse"
+        effectiveToday:
+          $ref: "#/components/schemas/EffectiveClinicHoursResponse"
+        upcomingExceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/UpcomingClinicExceptionResponse"
       required:
         - timezone
         - openNow
         - standard
         - holidays
+        - exceptions
+        - effectiveToday
+        - upcomingExceptions
     ClinicAddressResponse:
       type: object
       properties:
@@ -724,6 +2325,17 @@ components:
         - region
         - postalCode
         - country
+    SocialLinksResponse:
+      type: object
+      properties:
+        facebook:
+          type: string
+        instagram:
+          type: string
+        x:
+          type: string
+        linkedin:
+          type: string
     ClinicContactResponse:
       type: object
       properties:
@@ -735,15 +2347,68 @@ components:
           type: string
         emergencyPhone:
           type: string
+        email:
+          type: object
+          nullable: true
         whatsappDisplay:
           type: object
           nullable: true
+        mapUrl:
+          type: object
+          nullable: true
+        socialLinks:
+          $ref: "#/components/schemas/SocialLinksResponse"
       required:
         - name
         - address
         - mainPhone
         - emergencyPhone
+        - email
         - whatsappDisplay
+        - mapUrl
+    MediaImageRenditionResponse:
+      type: object
+      properties:
+        kind:
+          type: string
+        url:
+          type: string
+        widthPx:
+          type: number
+        heightPx:
+          type: number
+      required:
+        - kind
+        - url
+        - widthPx
+        - heightPx
+    MediaImageResponse:
+      type: object
+      properties:
+        url:
+          type: string
+        widthPx:
+          type: object
+          nullable: true
+        heightPx:
+          type: object
+          nullable: true
+        altText:
+          type: object
+          nullable: true
+        decorative:
+          type: boolean
+        renditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaImageRenditionResponse"
+      required:
+        - url
+        - widthPx
+        - heightPx
+        - altText
+        - decorative
+        - renditions
     ServiceSummaryResponse:
       type: object
       properties:
@@ -765,6 +2430,8 @@ components:
           type: string
         featured:
           type: boolean
+        image:
+          $ref: "#/components/schemas/MediaImageResponse"
       required:
         - id
         - name
@@ -795,6 +2462,8 @@ components:
           type: string
         featured:
           type: boolean
+        image:
+          $ref: "#/components/schemas/MediaImageResponse"
         descriptionMd:
           type: object
           nullable: true
@@ -834,6 +2503,8 @@ components:
         photoUrl:
           type: object
           nullable: true
+        photo:
+          $ref: "#/components/schemas/MediaImageResponse"
         specialisms:
           type: array
           items:
@@ -859,17 +2530,24 @@ components:
         description:
           type: object
           nullable: true
+        category:
+          type: object
+          nullable: true
         mimeType:
           type: string
         byteSize:
           type: number
+        updatedAt:
+          type: string
       required:
         - id
         - title
         - slug
         - description
+        - category
         - mimeType
         - byteSize
+        - updatedAt
     ClinicDocumentDownloadResponse:
       type: object
       properties:
@@ -907,6 +2585,11 @@ components:
           type: object
           nullable: true
         altText:
+          type: object
+          nullable: true
+        decorative:
+          type: boolean
+        status:
           type: string
         sortOrder:
           type: number
@@ -2561,6 +4244,22 @@ components:
         - objectKey
         - uploadUrl
         - expiresIn
+    MediaUploadTicketResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - id
+        - objectKey
+        - uploadUrl
+        - expiresIn
     MediaUrlResponse:
       type: object
       properties:
@@ -3555,6 +5254,50 @@ components:
         - metaDescription
         - canonicalPath
         - noIndex
+    ArticleImageResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        role:
+          type: string
+        url:
+          type: object
+          nullable: true
+        widthPx:
+          type: object
+          nullable: true
+        heightPx:
+          type: object
+          nullable: true
+        altText:
+          type: object
+          nullable: true
+        caption:
+          type: object
+          nullable: true
+        decorative:
+          type: boolean
+        status:
+          type: string
+        sortOrder:
+          type: number
+        renditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaImageRenditionResponse"
+      required:
+        - id
+        - role
+        - url
+        - widthPx
+        - heightPx
+        - altText
+        - caption
+        - decorative
+        - status
+        - sortOrder
+        - renditions
     ArticleDetailResponse:
       type: object
       properties:
@@ -3598,6 +5341,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ArticleSummaryResponse"
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ArticleImageResponse"
       required:
         - id
         - slug
@@ -3612,6 +5359,7 @@ components:
         - updatedAt
         - bodyMd
         - related
+        - images
     CategoryResponse:
       type: object
       properties:
@@ -4181,6 +5929,301 @@ components:
         - visibility
         - body
         - createdAt
+    AdminServiceResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        summary:
+          type: string
+        descriptionMd:
+          type: object
+          nullable: true
+        baselinePrice:
+          type: object
+          nullable: true
+        currency:
+          type: object
+          nullable: true
+        category:
+          type: string
+        featured:
+          type: boolean
+        requiresAppointment:
+          type: boolean
+        published:
+          type: boolean
+        sortOrder:
+          type: number
+        image:
+          $ref: "#/components/schemas/MediaImageResponse"
+        imageStatus:
+          type: object
+          nullable: true
+      required:
+        - id
+        - name
+        - slug
+        - summary
+        - descriptionMd
+        - baselinePrice
+        - currency
+        - category
+        - featured
+        - requiresAppointment
+        - published
+        - sortOrder
+    AdminStaffProfileResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        displayName:
+          type: string
+        title:
+          type: string
+        credentials:
+          type: array
+          items:
+            type: string
+        accreditations:
+          type: array
+          items:
+            type: string
+        bioMd:
+          type: object
+          nullable: true
+        specialisms:
+          type: array
+          items:
+            type: string
+        published:
+          type: boolean
+        sortOrder:
+          type: number
+        photo:
+          $ref: "#/components/schemas/MediaImageResponse"
+        photoStatus:
+          type: object
+          nullable: true
+      required:
+        - id
+        - userId
+        - displayName
+        - title
+        - credentials
+        - accreditations
+        - bioMd
+        - specialisms
+        - published
+        - sortOrder
+        - photoStatus
+    AdminHourExceptionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        startsOn:
+          type: string
+        endsOn:
+          type: string
+        opensAt:
+          type: object
+          nullable: true
+        closesAt:
+          type: object
+          nullable: true
+        closed:
+          type: boolean
+        label:
+          type: object
+          nullable: true
+      required:
+        - id
+        - startsOn
+        - endsOn
+        - opensAt
+        - closesAt
+        - closed
+        - label
+    AdminClinicHoursResponse:
+      type: object
+      properties:
+        timezone:
+          type: string
+        standard:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicStandardHoursResponse"
+        exceptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminHourExceptionResponse"
+      required:
+        - timezone
+        - standard
+        - exceptions
+    AdminClinicContactResponse:
+      type: object
+      properties:
+        name:
+          type: string
+        address:
+          $ref: "#/components/schemas/ClinicAddressResponse"
+        mainPhone:
+          type: string
+        emergencyPhone:
+          type: string
+        email:
+          type: object
+          nullable: true
+        whatsappDisplay:
+          type: object
+          nullable: true
+        mapUrl:
+          type: object
+          nullable: true
+        socialLinks:
+          $ref: "#/components/schemas/SocialLinksResponse"
+        timezone:
+          type: string
+      required:
+        - name
+        - address
+        - mainPhone
+        - emergencyPhone
+        - email
+        - whatsappDisplay
+        - mapUrl
+        - timezone
+    AdminDocumentVersionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        version:
+          type: number
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        createdAt:
+          type: string
+      required:
+        - id
+        - version
+        - mimeType
+        - byteSize
+        - createdAt
+    AdminDocumentResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: object
+          nullable: true
+        category:
+          type: object
+          nullable: true
+        mimeType:
+          type: string
+        byteSize:
+          type: number
+        published:
+          type: boolean
+        updatedAt:
+          type: string
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDocumentVersionResponse"
+      required:
+        - id
+        - title
+        - slug
+        - description
+        - category
+        - mimeType
+        - byteSize
+        - published
+        - updatedAt
+        - versions
+    UploadTicketResponse:
+      type: object
+      properties:
+        objectKey:
+          type: string
+        uploadUrl:
+          type: string
+        expiresIn:
+          type: number
+      required:
+        - objectKey
+        - uploadUrl
+        - expiresIn
+    StaffAccountResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: object
+          nullable: true
+        phone:
+          type: object
+          nullable: true
+        status:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        lastLoginAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        staffProfileId:
+          type: object
+          nullable: true
+      required:
+        - id
+        - email
+        - displayName
+        - phone
+        - status
+        - roles
+        - lastLoginAt
+        - createdAt
+        - staffProfileId
+    StaffInvitationIssuedResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+        email:
+          type: string
+        expiresAt:
+          type: string
+        invitationUrl:
+          type: string
+      required:
+        - userId
+        - email
+        - expiresAt
     PaginationMetaResponse:
       type: object
       properties:

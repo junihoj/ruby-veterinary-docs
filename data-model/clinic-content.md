@@ -252,3 +252,41 @@ Public projection of staff members. Authentication identity lives in `identity.u
 # Guiding Principle
 
 > **The clinic profile is the product's handshake. Keep it accurate, keep it fast, and keep the emergency number one tap away from every page.**
+
+---
+
+## M13 — Back-office administration additions
+
+### `content.clinics`
+- `email text` — public contact email.
+- `map_url text` — absolute map URL.
+- `social_links_json jsonb` — `{ facebook?, instagram?, x?, linkedin? }`.
+
+### `content.services`
+Owner-local image columns (one image per service):
+`image_object_key`, `image_mime_type`, `image_byte_size`, `image_width_px`,
+`image_height_px`, `image_checksum`, `image_alt_text`, `image_decorative`,
+`image_status` (`pending | ready | rejected`), `image_renditions jsonb`,
+`image_updated_at`, and `deleted_at` for soft delete.
+
+### `content.staff_profiles`
+Adds `photo_mime_type`, `photo_byte_size`, `photo_width_px`, `photo_height_px`,
+`photo_checksum`, `photo_alt_text`, `photo_decorative`, `photo_status`,
+`photo_renditions jsonb`, `photo_updated_at`, and `deleted_at`. The existing
+`photo_object_key` remains the object key.
+
+### `content.hour_exceptions` (new)
+Inclusive date-range exception: `starts_on`, `ends_on`, optional `opens_at` /
+`closes_at`, `closed`, `label`. Index `(clinic_id, starts_on, ends_on)`;
+overlapping ranges for the same clinic are rejected `422 HOUR_EXCEPTION_OVERLAP`.
+Existing single-date `holiday_hours` rows were backfilled with
+`starts_on = ends_on = holiday_date`; the legacy table is retained for one
+release.
+
+### `content.downloadable_documents`
+Adds `category`, `updated_at`, `deleted_at`.
+
+### `content.document_versions` (new)
+Archived files on replacement: `document_id`, `version` (starting at 1),
+`object_key`, `mime_type`, `byte_size`, `created_by`, `created_at`. Unique
+`(document_id, version)`.

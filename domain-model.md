@@ -271,3 +271,20 @@ The domain model is considered correct when:
 # Guiding Principle
 
 > **Every domain owns its rules and nothing borrows another domain's tables. A feature that cannot be explained as a domain owning an entity and publishing an event is a feature that will not survive contact with the second release.**
+
+---
+
+## M13 — Staff lifecycle and content administration
+
+Staff lifecycle: `invited → active → suspended → active`, with soft delete
+reserved for account removal. Invitations are one-time signed tokens; accepting
+sets a password and activates the account. Role changes, deactivation, and
+reactivation bump the access-token version so old tokens fail on the next
+request.
+
+Content administration keeps the M7/M12 model: services, staff profiles, and
+articles are drafts until an explicit publish. `content:write` covers
+create/edit and media upload; `content:publish` covers publish/unpublish/archive;
+`content:delete` covers deletes. None implies another. Alt text (or an explicit
+decorative flag) is required on publish for services, staff profiles, products,
+and article images; existing live content is not retroactively hidden.

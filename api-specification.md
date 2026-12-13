@@ -613,3 +613,73 @@ checklist gaps. Publish blockers are returned in `error.details[]` with stable
 # Guiding Principle
 
 > **The API is a promise made to code you have not written yet. Be boring, be explicit, and never break a promise without a new version.**
+
+---
+
+# M13 — Back-office administration
+
+All routes are under `/api/v1`, Bearer-authenticated, and permission-gated.
+Public reads keep their existing paths and cache headers.
+
+## Permissions
+
+| Permission | practice_manager | receptionist | veterinarian | vet_technician |
+|---|---|---|---|---|
+| `content:write` | ✓ | — | ✓ | ? |
+| `content:publish` | ✓ | — | — | — |
+| `content:delete` | ✓ | — | — | — |
+| `staff:admin` | ✓ | — | — | — |
+| `audit:read` | ✓ | — | — | — |
+
+`content:write` covers create/edit and owner media upload/confirm.
+`content:publish` covers publish/unpublish/archive. `content:delete` covers
+deletes. Neither is implied by `content:write`. `staff:admin` gates every
+`/admin/staff-accounts*` route. Media endpoints use the owner—s permission.
+
+## Clinic content admin (`content:write` / `content:publish` / `content:delete`)
+- `GET/POST/PATCH /admin/services`, `/admin/services/{id}`
+- `POST /admin/services/{id}/publish|unpublish|archive`
+- `DELETE /admin/services/{id}`
+- `GET/POST/PATCH /admin/staff-profiles`, `/admin/staff-profiles/{id}`
+- `POST /admin/staff-profiles/{id}/publish|unpublish|archive`
+- `DELETE /admin/staff-profiles/{id}`
+- `GET/PUT /admin/clinic/hours`
+- `GET/POST/PATCH/DELETE /admin/clinic/hour-exceptions[/{id}]`
+- `GET/PATCH /admin/clinic/contact`
+- `GET/POST/PATCH/DELETE /admin/documents`, `POST /admin/documents/presign`,
+  `POST /admin/documents/{id}/replace`, `GET /admin/documents/{id}/versions`
+
+## Owner-local media
+- Product (`catalog:write`): `POST /admin/products/{id}/media/request-upload`,
+  `POST /admin/products/{id}/media/{mediaId}/confirm`,
+  `PATCH/DELETE /admin/products/{id}/media/{mediaId}`.
+  M12 `POST /admin/products/{id}/media` and `/media/{id}` remain deprecated but
+  functional for one release.
+- Service (`content:write`): `request-upload`, `confirm`, `PATCH`, `DELETE`
+  under `/admin/services/{id}/image`.
+- Staff photo (`content:write`): `request-upload`, `confirm`, `PATCH`,
+  `DELETE` under `/admin/staff-profiles/{id}/photo`.
+- CMS article (`content:write`): `GET /admin/articles/{id}/images`,
+  `request-upload`, `{imageId}/confirm`, `PATCH`, `DELETE`.
+
+## Staff accounts (`staff:admin`)
+- `GET/POST /admin/staff-accounts`, `GET/PATCH /admin/staff-accounts/{id}`
+- `PATCH /admin/staff-accounts/{id}/roles`
+- `POST /admin/staff-accounts/{id}/resend-invitation|deactivate|reactivate`
+- `POST /auth/staff/accept-invitation` (public; token + password)
+
+## Errors
+- `401 INVALID_INVITATION` — invalid, expired, used, or revoked invitation.
+- `403 SELF_ROLE_CHANGE_FORBIDDEN`
+- `409 LAST_PRACTICE_MANAGER`
+- `422 MEDIA_ALT_TEXT_REQUIRED`, `MEDIA_NOT_READY`,
+  `MEDIA_TYPE_NOT_ALLOWED`, `MEDIA_TOO_LARGE`, `HOUR_EXCEPTION_OVERLAP`.
+
+## Hours semantics
+Exceptions use inclusive date ranges; overlapping ranges for the same clinic
+are rejected. `openNow` and `effectiveToday` are computed in the clinic—s IANA
+timezone. The public response keeps `standard`/`holidays` and adds
+`exceptions`, `effectiveToday`, and `upcomingExceptions`.
+
+## Audit
+`GET /admin/audit-log` remains `audit:read`. Every M13 write uses `@Audited`.
