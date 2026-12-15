@@ -61,9 +61,11 @@ The public-facing description of the clinic: what it does, what it costs, who wo
 
 The educational content engine: clinician-authored articles designed to build trust and local search authority.
 
-**Owns:** Articles and their rich text bodies, categories (for example Dog Care, Cat Care, Puppy/Kitten Tips), tags (for example Nutrition, Seasonal Safety), article authors as references to staff profiles, embedded media, social sharing configuration, newsletter subscriber list, per-article SEO metadata (meta title, description, clean URL), related-article associations.
+**Owns:** Articles and their rich text bodies, categories (for example Dog Care, Cat Care, Puppy/Kitten Tips), tags (for example Nutrition, Seasonal Safety), article authors as references to staff profiles, owner-local article images, slug history and canonical redirect resolution, newsletter subscriber list and admin export, per-article SEO metadata (meta title, description, clean URL), related-article associations.
 
-**Key Entities:** Article, Category, Tag, ArticleAuthor, MediaAsset, NewsletterSubscriber, SeoMetadata
+**Key Entities:** Article, ArticleSlugHistory, ArticleImage, Category, Tag, NewsletterSubscriber, SeoMetadata
+
+**Explicitly out of scope:** social sharing, commenting, and syndication remain out of scope (recorded in PRD gap notes); the API supplies redirect mappings, not front-end/CDN redirect rendering.
 
 ### Care Coordination
 
@@ -154,9 +156,9 @@ The relationship data that makes care personal and that pharmacy authorisation d
 
 Who anyone is, and what they are allowed to do.
 
-**Owns:** Client accounts, staff accounts, roles (receptionist, veterinarian, vet technician, practice manager) treated additively, sessions, authentication, staff-only access policies.
+**Owns:** Client accounts, staff accounts, roles (receptionist, veterinarian, vet technician, practice manager) treated additively, sessions, authentication, email verification, password reset tokens, account data-export requests, account deletion requests, staff-only access policies. Context data stays with its owning context: deletion and export fan out through integration events and facade reads.
 
-**Key Entities:** User, Role, Session, StaffMembership
+**Key Entities:** User, Role, Session, StaffMembership, PasswordResetToken, EmailVerificationToken, DataExportRequest, DeletionRequest
 
 ### Notifications
 

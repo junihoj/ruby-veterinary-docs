@@ -850,6 +850,15 @@ components:
     RefreshRequestDto:
       type: object
       properties: {}
+    ForgotPasswordRequestDto:
+      type: object
+      properties: {}
+    ResetPasswordRequestDto:
+      type: object
+      properties: {}
+    VerifyEmailRequestDto:
+      type: object
+      properties: {}
     CreateStaffAccountDto:
       type: object
       properties: {}
@@ -1195,12 +1204,16 @@ components:
           type: array
           items:
             type: string
+        emailVerified:
+          type: boolean
+          description: True when identity.users.email_verified_at is set (M14).
       required:
         - id
         - email
         - displayName
         - kind
         - roles
+        - emailVerified
     TokenPairResponse:
       type: object
       properties:
@@ -1229,6 +1242,42 @@ components:
       required:
         - tokens
         - user
+    AuthActionAcceptedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - accepted
+      required:
+        - status
+    EmailVerifiedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - verified
+      required:
+        - status
+    DataExportQueuedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - queued
+      required:
+        - status
+    AccountDeletionRequestedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - requested
+      required:
+        - status
     ClinicStandardHoursResponse:
       type: object
       properties:
@@ -4427,6 +4476,89 @@ components:
         - bodyMd
         - related
         - images
+    ArticleSlugRedirectResponse:
+      type: object
+      properties:
+        oldSlug:
+          type: string
+        canonicalSlug:
+          type: string
+      required:
+        - oldSlug
+        - canonicalSlug
+    NewsletterAdminSubscriberResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+        source:
+          type: object
+          nullable: true
+        consentedAt:
+          type: string
+        confirmedAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - email
+        - status
+        - source
+        - consentedAt
+        - confirmedAt
+        - createdAt
+    PaginationMetaResponse:
+      type: object
+      properties:
+        limit:
+          type: number
+        cursor:
+          type: object
+          nullable: true
+        hasMore:
+          type: boolean
+        total:
+          type: number
+    NewsletterAdminCountsResponse:
+      type: object
+      properties:
+        pending:
+          type: number
+        confirmed:
+          type: number
+        unsubscribed:
+          type: number
+        total:
+          type: number
+      required:
+        - pending
+        - confirmed
+        - unsubscribed
+        - total
+    NewsletterAdminMetaResponse:
+      type: object
+      properties:
+        requestId:
+          type: string
+        timestamp:
+          type: string
+        pagination:
+          $ref: "#/components/schemas/PaginationMetaResponse"
+        cached:
+          type: boolean
+          description: True when the response was served from a short-TTL cache.
+        counts:
+          $ref: "#/components/schemas/NewsletterAdminCountsResponse"
+      required:
+        - requestId
+        - timestamp
+        - counts
     CategoryResponse:
       type: object
       properties:
@@ -5291,18 +5423,6 @@ components:
         - userId
         - email
         - expiresAt
-    PaginationMetaResponse:
-      type: object
-      properties:
-        limit:
-          type: number
-        cursor:
-          type: object
-          nullable: true
-        hasMore:
-          type: boolean
-        total:
-          type: number
     ResponseMetaResponse:
       type: object
       properties:

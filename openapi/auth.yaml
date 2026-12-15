@@ -212,6 +212,255 @@ paths:
       security:
         - bearerAuth: []
       x-required-permissions: []
+  /auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequestDto"
+      responses:
+        "202":
+          description: Reset request accepted if eligible
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AuthActionAcceptedResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Request a password reset link (neutral response)
+      tags:
+        - Auth
+      security: []
+      x-required-permissions: []
+  /auth/password/reset:
+    post:
+      operationId: resetPassword
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequestDto"
+      responses:
+        "204":
+          description: Password changed
+        "400":
+          description: VALIDATION_FAILED or INVALID_TOKEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Reset password with a signed single-use token
+      tags:
+        - Auth
+      security: []
+      x-required-permissions: []
+  /auth/email/verify:
+    post:
+      operationId: verifyEmail
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequestDto"
+      responses:
+        "200":
+          description: Email verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/EmailVerifiedResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED or INVALID_TOKEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Verify account email with a signed single-use token
+      tags:
+        - Auth
+      security: []
+      x-required-permissions: []
+  /auth/email/resend:
+    post:
+      operationId: resendEmailVerification
+      parameters: []
+      responses:
+        "202":
+          description: Verification resend accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AuthActionAcceptedResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Resend email verification link (neutral response)
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-required-permissions: []
+  /auth/me/data-export:
+    get:
+      operationId: requestDataExport
+      parameters: []
+      responses:
+        "202":
+          description: Export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/DataExportQueuedResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Queue an async account data export
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-required-permissions: []
+  /auth/me/deletion-request:
+    post:
+      operationId: requestAccountDeletion
+      parameters: []
+      responses:
+        "202":
+          description: Deletion request accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AccountDeletionRequestedResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      summary: Request account deletion (idempotent)
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-required-permissions: []
   /admin/staff-accounts:
     get:
       operationId: listStaffAccounts
@@ -640,6 +889,15 @@ components:
     RefreshRequestDto:
       type: object
       properties: {}
+    ForgotPasswordRequestDto:
+      type: object
+      properties: {}
+    ResetPasswordRequestDto:
+      type: object
+      properties: {}
+    VerifyEmailRequestDto:
+      type: object
+      properties: {}
     CreateStaffAccountDto:
       type: object
       properties: {}
@@ -985,12 +1243,16 @@ components:
           type: array
           items:
             type: string
+        emailVerified:
+          type: boolean
+          description: True when identity.users.email_verified_at is set (M14).
       required:
         - id
         - email
         - displayName
         - kind
         - roles
+        - emailVerified
     TokenPairResponse:
       type: object
       properties:
@@ -1019,6 +1281,42 @@ components:
       required:
         - tokens
         - user
+    AuthActionAcceptedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - accepted
+      required:
+        - status
+    EmailVerifiedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - verified
+      required:
+        - status
+    DataExportQueuedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - queued
+      required:
+        - status
+    AccountDeletionRequestedResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - requested
+      required:
+        - status
     ClinicStandardHoursResponse:
       type: object
       properties:
@@ -4217,6 +4515,89 @@ components:
         - bodyMd
         - related
         - images
+    ArticleSlugRedirectResponse:
+      type: object
+      properties:
+        oldSlug:
+          type: string
+        canonicalSlug:
+          type: string
+      required:
+        - oldSlug
+        - canonicalSlug
+    NewsletterAdminSubscriberResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+        source:
+          type: object
+          nullable: true
+        consentedAt:
+          type: string
+        confirmedAt:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - email
+        - status
+        - source
+        - consentedAt
+        - confirmedAt
+        - createdAt
+    PaginationMetaResponse:
+      type: object
+      properties:
+        limit:
+          type: number
+        cursor:
+          type: object
+          nullable: true
+        hasMore:
+          type: boolean
+        total:
+          type: number
+    NewsletterAdminCountsResponse:
+      type: object
+      properties:
+        pending:
+          type: number
+        confirmed:
+          type: number
+        unsubscribed:
+          type: number
+        total:
+          type: number
+      required:
+        - pending
+        - confirmed
+        - unsubscribed
+        - total
+    NewsletterAdminMetaResponse:
+      type: object
+      properties:
+        requestId:
+          type: string
+        timestamp:
+          type: string
+        pagination:
+          $ref: "#/components/schemas/PaginationMetaResponse"
+        cached:
+          type: boolean
+          description: True when the response was served from a short-TTL cache.
+        counts:
+          $ref: "#/components/schemas/NewsletterAdminCountsResponse"
+      required:
+        - requestId
+        - timestamp
+        - counts
     CategoryResponse:
       type: object
       properties:
@@ -5081,18 +5462,6 @@ components:
         - userId
         - email
         - expiresAt
-    PaginationMetaResponse:
-      type: object
-      properties:
-        limit:
-          type: number
-        cursor:
-          type: object
-          nullable: true
-        hasMore:
-          type: boolean
-        total:
-          type: number
     ResponseMetaResponse:
       type: object
       properties:

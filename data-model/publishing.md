@@ -54,7 +54,7 @@ It does **not** own staff profile records (Clinic Content) or email delivery mec
 | Attribute | Type | Null | Notes |
 |-----------|------|------|-------|
 | id | uuid | no | PK; serialised `art_…` |
-| slug | text | no | Unique; changes after publish require redirect care |
+| slug | text | no | Unique current slug; historical slugs live in `article_slug_history` (M14) |
 | title | text | no | |
 | excerpt | text | yes | Card/listing summary |
 | body_md | text | no | Markdown with embedded media refs |
@@ -208,9 +208,9 @@ projection rules:
   to `draft`/`archived` raises `ArticleUnpublished`. `PATCH` carries the same
   transition path.
 - Slugs are generated from the title when omitted and validated as lowercase
-  kebab-case when supplied. They remain editable after publish. Automatic
-  redirects are not implemented; the web front end must own the historical-slug
-  redirect map when it ships.
+  kebab-case when supplied. They remain editable after publish; M14 records
+  every previous slug in `article_slug_history` and serves `301` redirects and
+  a cacheable mapping list (see M14 notes below).
 - Cover images reuse the existing `cms_media` presign flow (`POST /uploads/sign`)
   and are projected as `coverObjectKey` plus a short-lived `coverUrl`. A storage
   signing failure degrades `coverUrl` to `null`; it never fails the read.
@@ -247,8 +247,8 @@ projection rules:
 - Newsletter confirmation mail is transactional and bypasses marketing
   suppression; the welcome mail and future campaigns are marketing and honour
   it.
-- Admin subscriber listing with filters, counts, and CSV export is deferred to
-  M14.
+- Admin subscriber listing with filters, counts, and audited CSV export shipped
+  in M14 (see M14 notes below).
 
 ---
 
@@ -310,3 +310,64 @@ articles are not hidden, but the next publish surfaces the alt blocker.
 
 ### `publishing.media_assets`
 Dropped. No Prisma model, code path, seed row, or raw SQL/FK referenced it.
+
+---
+
+## M14 — Slug history, delete/reassign, and newsletter admin
+
+### `publishing.article_slug_history` (new)
+Globally unique historical slugs (including edits made while a draft):
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | default `gen_random_uuid()` |
+| `article_id` | uuid | FK → `publishing.articles.id`, `ON DELETE CASCADE` |
+| `slug` | text | globally unique (`uq_article_slug_history_slug`) |
+| `created_at` | timestamptz | default `now()` |
+
+Index `ix_article_slug_history_article` on `(article_id)`.
+
+**Semantics**
+- Every slug change records the previous slug in the same transaction as the
+  article update.
+- Current slugs and history rows are checked against new/updated slugs.
+  Another article's current or historical slug returns `400 VALIDATION_FAILED`.
+  Reclaiming the same article's historical slug removes that history row so it
+  cannot self-redirect.
+- `GET /articles/{slug}` resolves a current published slug (`200` envelope) or
+  a history row whose owning article is published and whose canonical slug
+  differs (`301` raw `{ canonicalSlug }`, `Location: /api/v1/articles/{canonicalSlug}`).
+  History for draft/archived articles stays `404`.
+- `GET /articles/redirects` returns deterministic published old→current
+  mappings only, excludes self/stale rows, and is `public, max-age=60`.
+- Migration `20261217090000_m14_publishing_identity` is additive.
+
+### Deletion and reassignment
+- `DELETE /admin/articles/{id}` requires `content:delete`, is audited as
+  `article.delete`, and hard-deletes only when `publishedAt === null`. It
+  removes article tags, relations in both directions, images (best-effort
+  object removal), slug-history rows, and SEO metadata. A published/archived
+  article returns `409 ARTICLE_PUBLISHED`.
+- `DELETE /admin/categories/{id}` and `DELETE /admin/tags/{id}` require
+  `content:delete` and are audited. Usage counts cover every article status. A
+  used row without `reassignTo` returns `409 CATEGORY_IN_USE` / `TAG_IN_USE`
+  with total and per-status counts in machine-readable `error.details`. With
+  `reassignTo`, the target must exist and differ (`400` otherwise); links move
+  in one transaction, tag links dedupe, and the source row is deleted.
+
+### Newsletter admin
+- `GET /admin/newsletter/subscribers` (`content:write`, `no-store`) supports
+  `status`, `q` (email contains), `source`, `from`, `to`, `limit`, and
+  `cursor`, and returns `meta.counts` for `pending`, `confirmed`,
+  `unsubscribed`, and `total`.
+- `GET /admin/newsletter/subscribers/export` (`content:write`, `no-store`)
+  applies the same filters and returns RFC 4180 CSV (formula-prefix
+  neutralisation; columns email, status, source, consented_at, confirmed_at,
+  created_at) as an attachment. It is audited as
+  `newsletter.subscribers.export` with redacted filters and row count only; no
+  subscriber email is stored in the audit diff.
+- `AccountDeletionRequested` suppresses/unsubscribes the matching subscriber by
+  email idempotently. The export archive includes the account email's
+  newsletter state.
+- No new permissions are added: `content:write` covers newsletter admin and
+  `content:delete` covers deletes/reassignment.

@@ -419,3 +419,26 @@ Repurposed from the original numbered-menu bot. Now used exclusively for determi
 # Guiding Principle
 
 > **The bot exists to get a frightened owner to a human faster. Any automation that delays that path has failed, no matter how clever it is.**
+
+---
+
+## M14 — Chat retention and account deletion
+
+- `CHAT_RETENTION_DAYS` (default `30`) is the retention window for old chat
+  conversations. The pg-boss job `messaging.chat.retention` runs daily
+  (`45 3 * * *`) when `JOBS_ENABLED=true` and exposes a deterministic
+  `purge(now?)` method used by tests.
+- The job purges closed/expired/inactive conversations with `updated_at` older
+  than the cutoff in bounded batches, deleting dependent `inbox_messages`,
+  `chat_sessions`, `provider_threads`, `handoff_sessions`, and
+  `conversation_menu_state` rows in a transaction before the conversation row.
+- Active sessions (`status='active'` and unexpired), open handoffs
+  (`requested`/`claimed`), and rows newer than the retention window are
+  preserved. Existing session TTL sweep and webhook-update dedupe pruning remain
+  unchanged.
+- `AccountDeletionRequested` deletes/anonymises user-linked chat data
+  (conversations and their client-visible and internal messages/sessions) in a
+  transaction; the data-export section includes only user-linked conversations
+  and `visibility='client'` messages, excluding internal staff notes.
+- `GET /auth/me/data-export` and deletion handling go through facade reads/
+  commands; no cross-context table access.

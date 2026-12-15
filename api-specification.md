@@ -87,13 +87,13 @@ Tokens: short-lived access token plus rotating refresh token (ADR-0011). Public 
 
 | HTTP | `code` Examples | Meaning |
 |------|-----------------|---------|
-| `400` | `VALIDATION_FAILED` | Input failed schema or field validation; `details` lists fields |
+| `400` | `VALIDATION_FAILED`, `INVALID_TOKEN` | Input failed schema/field validation; or an invalid, expired, reused, or wrong-purpose account token (M14) |
 | `401` | `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_SIGNATURE` | Missing or invalid authentication |
 | `403` | `STAFF_ONLY`, `PRESCRIBER_REQUIRED`, `DOWNLOAD_NOT_AVAILABLE` | Authenticated but not permitted for this action |
 | `404` | `RESOURCE_NOT_FOUND` | Absent or hidden from this caller |
-| `409` | `IDEMPOTENCY_CONFLICT`, `STATE_CONFLICT`, `STOCK_CHANGED`, `EMAIL_TAKEN` | State conflict; safe to re-read and retry |
+| `409` | `IDEMPOTENCY_CONFLICT`, `STATE_CONFLICT`, `STOCK_CHANGED`, `EMAIL_TAKEN`, `ARTICLE_PUBLISHED`, `CATEGORY_IN_USE`, `TAG_IN_USE` | State conflict; safe to re-read and retry (M14 deletes carry usage counts in `details`) |
 | `413` | `UPLOAD_TOO_LARGE` | Upload exceeds size limits |
-| `422` | `PRESCRIPTION_PENDING`, `PRIMARY_VET_REQUIRED`, `PET_REQUIRED_FOR_PRESCRIPTION` | Business rule blocks completion (Rx hold; missing pet/vet link) |
+| `422` | `PRESCRIPTION_PENDING`, `PRIMARY_VET_REQUIRED`, `PET_REQUIRED_FOR_PRESCRIPTION`, `EMAIL_VERIFICATION_REQUIRED` | Business rule blocks completion (Rx hold; missing pet/vet link; unverified email on a gated commerce action) |
 | `429` | `RATE_LIMITED` | Throttled; `Retry-After` header set |
 | `500` | `INTERNAL_ERROR` | Unexpected; request id logged for correlation |
 | `503` | `DEPENDENCY_UNAVAILABLE` | External provider down; graceful fallback applies |
@@ -113,15 +113,26 @@ Error `code` values are stable API surface: clients branch on `code`, never on `
 | `POST` | `/api/v1/auth/refresh` | Refresh token | Rotate tokens |
 | `POST` | `/api/v1/auth/logout` | Bearer | Revoke refresh token |
 | `GET` | `/api/v1/auth/me` | Bearer | Current identity and roles |
+| `POST` | `/api/v1/auth/password/forgot` | Public, throttled | Validate email, always neutral `202 { status: 'accepted' }`; eligible active password user gets reset token + `PasswordResetRequested` |
+| `POST` | `/api/v1/auth/password/reset` | Public, throttled | `204`; body `{ token, newPassword }`; single-use signed/hashed expiring token; bumps token version, revokes all sessions, emits `PasswordChanged` |
+| `POST` | `/api/v1/auth/email/verify` | Public, throttled | `200 { status: 'verified' }`; body `{ token }`; consumes token, marks verified, emits `ClientEmailVerified` |
+| `POST` | `/api/v1/auth/email/resend` | Bearer, throttled | `202 { status: 'accepted' }` neutral; replaces outstanding token for unverified client and emits `EmailVerificationRequested`; no-op when verified/staff |
+| `GET` | `/api/v1/auth/me/data-export` | Bearer, throttled | `202 { status: 'queued' }`; creates or returns active export request and enqueues `identity.data-export` |
+| `POST` | `/api/v1/auth/me/deletion-request` | Bearer, throttled | `202 { status: 'requested' }`; idempotent request, immediate disable/session revocation/token bump + `AccountDeletionRequested` |
+
+Auth responses (`register`, `login`, `me`) include additive `emailVerified: boolean`. Registration remains non-blocking: unverified clients may log in, browse, and add items to cart, but Rx checkout and subscription creation are gated when `REQUIRE_VERIFIED_EMAIL_FOR` includes them (default `rx,subscription`, empty disables gating). Gated calls return `422 EMAIL_VERIFICATION_REQUIRED`. Existing service, non-Rx checkout, and renewals are unaffected.
 
 Auth failure semantics (stable `code` surface):
 
 - `401 TOKEN_EXPIRED` — access token past its TTL, or refresh session past `expires_at`.
-- `401 INVALID_CREDENTIALS` — wrong password, unknown email, revoked or reused refresh token.
+- `401 INVALID_CREDENTIALS` — wrong password, unknown email, revoked or reused refresh token, or a deleted/disabled account.
+- `400 INVALID_TOKEN` — invalid, expired, reused, or wrong-purpose password reset / email verification token.
 - `409 EMAIL_TAKEN` — register with an email that already has an account.
 - Refresh-token reuse (a revoked/rotated token presented again) is treated as compromise: **all of that user's sessions are revoked** and the request fails `401 INVALID_CREDENTIALS`.
+- Password reset consumes the token once, updates the password hash, bumps `token_version` (immediately invalidating existing access tokens), and revokes all refresh sessions. Forgot responses are neutral for unknown, inactive, or passwordless accounts.
+- Self-service auth, export, and deletion endpoints are `Cache-Control: no-store`; logs and audit never contain passwords, raw tokens, token hashes, reset/verification URLs with tokens, or exported archive data.
 
-Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-Control: public, max-age=60`; all auth responses and staff reads/writes answer `Cache-Control: no-store`.
+Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-Control: public, max-age=60`; all auth responses and staff reads/writes answer `Cache-Control: no-store`. `GET /articles/redirects` and article `301` redirects are cacheable (`public, max-age=60`). Admin newsletter list/export are `no-store`.
 
 ## Clinic Content API
 
@@ -175,14 +186,18 @@ The one-current-primary-vet-per-pet partial unique index is the pharmacy guardra
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | `GET` | `/api/v1/articles` | Public | List with category/tag filters and pagination (`published_at desc`) |
-| `GET` | `/api/v1/articles/:slug` | Public | Article with author, related feed, SEO metadata |
-| `POST` | `/api/v1/articles` | Staff (`content:write`) | Create draft |
-| `PATCH` | `/api/v1/articles/:id` | Staff (`content:write`) | Edit; carries meta title, description, slug, status |
+| `GET` | `/api/v1/articles/redirects` | Public | Cacheable deterministic `oldSlug -> canonicalSlug` mappings for published articles; registered before `/articles/:slug` |
+| `GET` | `/api/v1/articles/:slug` | Public | Current published article (`200` envelope); historical published slug returns raw `301 { canonicalSlug }` with `Location: /api/v1/articles/{canonicalSlug}`; otherwise `404` |
+| `POST` | `/api/v1/articles` | Staff (`content:write`) | Create draft; slug checked against current and historical slugs |
+| `PATCH` | `/api/v1/articles/:id` | Staff (`content:write`) | Edit; carries meta title, description, slug, status; a changed slug records history in the same transaction |
 | `POST` | `/api/v1/articles/:id/publish` | Staff (`content:write`) | Publish; raises `ArticlePublished` exactly once |
+| `DELETE` | `/api/v1/admin/articles/:id` | Staff (`content:delete`) | Hard-delete only never-published (`publishedAt === null`) drafts; published/archived return `409 ARTICLE_PUBLISHED`; audited |
 | `GET` | `/api/v1/admin/articles` | Staff (`content:write`) | Draft read: every status, `q` over title/slug, `updated_at desc` |
 | `GET` | `/api/v1/admin/articles/:id` | Staff (`content:write`) | Staff detail including drafts and archives |
 | `GET` | `/api/v1/categories`, `/api/v1/tags` | Public | Taxonomy lists |
 | `POST`/`PATCH` | `/api/v1/categories`, `/api/v1/tags` | Staff (`content:write`) | Taxonomy maintenance |
+| `DELETE` | `/api/v1/admin/categories/:id?reassignTo=...` | Staff (`content:delete`) | Unused delete or transactional reassignment; used without `reassignTo` returns `409 CATEGORY_IN_USE` with usage counts in `error.details`; audited |
+| `DELETE` | `/api/v1/admin/tags/:id?reassignTo=...` | Staff (`content:delete`) | Unused delete or transactional reassignment with duplicate tag-link dedupe; `409 TAG_IN_USE` with counts; audited |
 | `POST` | `/api/v1/newsletter/subscribe` | Public | Start double opt-in; always neutral (rate limited) |
 | `GET` | `/api/v1/newsletter/confirm` | Public | Verify signed token, confirm pending subscriber, `302` redirect |
 | `POST` | `/api/v1/newsletter/confirm` | Public | Confirm with a signed token from the body or query; returns JSON |
@@ -193,9 +208,11 @@ The one-current-primary-vet-per-pet partial unique index is the pharmacy guardra
 
 Articles are authored by a staff profile: an optional `authorProfileId` must reference a published profile; when omitted the acting user's published profile is used, otherwise the byline is `null`. `relatedArticleIds` replaces the explicit relation set; public detail filters those relations to published articles and, when none remain, falls back to the latest three published articles in the same category.
 
-Publishing is idempotent: `published_at` is set on the first publish and never moves, and a repeated publish raises no second event. `PATCH` with `status: published` uses the same publish path; moving a published article to `draft` or `archived` raises `ArticleUnpublished`. Slugs remain editable after publish; automatic redirects are not implemented and are tracked as an operational gap until the web front end owns redirects.
+Publishing is idempotent: `published_at` is set on the first publish and never moves, and a repeated publish raises no second event. `PATCH` with `status: published` uses the same publish path; moving a published article to `draft` or `archived` raises `ArticleUnpublished`. Slugs remain editable after publish: every changed slug is stored in `publishing.article_slug_history` (globally unique) in the update transaction. New/updated slugs collide against current article slugs and other articles' history with `400 VALIDATION_FAILED`; reclaiming the same article's own historical slug removes that history row. Historical slugs for published articles return raw `301 { canonicalSlug }` with `Location: /api/v1/articles/{canonicalSlug}`; historical slugs for draft/archived articles remain `404`. The `301` intentionally bypasses the success envelope; the `200` path keeps it. `GET /articles/redirects` returns published old→current mappings only, excluding self/stale rows, and is cacheable.
 
-Newsletter capture is double opt-in (M9): new and reactivated addresses are stored `pending` with `consented_at` set and receive a signed confirmation link. Duplicate submissions return a neutral `201` without revealing subscriber state; unsubscribed addresses return to `pending` and must confirm again. Confirmation moves `pending` → `confirmed` and raises `NewsletterSubscribed` only on the real transition. Confirmation and unsubscribe links are single-purpose, HMAC-signed, expiring, and rejected when tampered or used for the wrong purpose; GET links redirect to the configured front-end pages, including neutral redirects for invalid tokens. Unsubscribe also supports RFC 8058 one-click POST with `List-Unsubscribe` headers and immediately upserts the Notifications marketing suppression. Admin subscriber listing and CSV export are deferred to M14.
+Newsletter capture is double opt-in (M9): new and reactivated addresses are stored `pending` with `consented_at` set and receive a signed confirmation link. Duplicate submissions return a neutral `201` without revealing subscriber state; unsubscribed addresses return to `pending` and must confirm again. Confirmation moves `pending` → `confirmed` and raises `NewsletterSubscribed` only on the real transition. Confirmation and unsubscribe links are single-purpose, HMAC-signed, expiring, and rejected when tampered or used for the wrong purpose; GET links redirect to the configured front-end pages, including neutral redirects for invalid tokens. Unsubscribe also supports RFC 8058 one-click POST with `List-Unsubscribe` headers and immediately upserts the Notifications marketing suppression.
+
+Admin newsletter administration (M14) adds `GET /api/v1/admin/newsletter/subscribers` (filters `status`, `q`, `source`, `from`, `to`, `limit`, `cursor`; cursor pagination with `meta.counts` for pending/confirmed/unsubscribed/total) and `GET /api/v1/admin/newsletter/subscribers/export` (same filters; RFC 4180 CSV, formula-prefix neutralisation, `text/csv; charset=utf-8` attachment `newsletter-subscribers.csv`). Both require `content:write` (no new permission) and return `no-store`. The export is audited as `newsletter.subscribers.export` with filters (email search redacted), row count, actor, and request id only — subscriber emails are never written to audit diffs.
 
 ## Catalog & Commerce API
 
@@ -683,3 +700,66 @@ timezone. The public response keeps `standard`/`holidays` and adds
 
 ## Audit
 `GET /admin/audit-log` remains `audit:read`. Every M13 write uses `@Audited`.
+
+---
+
+# M14 — Publishing completion and identity extras
+
+## Permissions
+No new permissions are added. M13 remains authoritative: `content:write` covers
+content edits and newsletter admin list/export; `content:delete` covers article,
+category, and tag deletion/reassignment; `staff:admin` remains for staff
+accounts. Self-service auth, export, and deletion endpoints are user actions
+(not staff writes) and never audit passwords, raw tokens, token hashes, reset/
+verification URLs with tokens, or exported data.
+
+## Publishing completion
+- `GET /articles/redirects` (`public, max-age=60`) returns deterministic
+  published `oldSlug → canonicalSlug` mappings, registered before
+  `/articles/:slug`.
+- `GET /articles/:slug` returns `200` envelope for the current published slug;
+  a historical published slug returns raw `301 { canonicalSlug }` with
+  `Location: /api/v1/articles/{canonicalSlug}` (documented separately in
+  OpenAPI); otherwise `404`.
+- Slug history, collision rules (including same-owner reclaim), and
+  `DELETE /admin/articles/{id}` (`204` only when `publishedAt === null`;
+  otherwise `409 ARTICLE_PUBLISHED`) are specified in Publishing API above.
+- `DELETE /admin/categories/{id}` and `DELETE /admin/tags/{id}` accept
+  `?reassignTo=`; used without a target returns `409 CATEGORY_IN_USE` /
+  `TAG_IN_USE` with usage counts in `error.details`; invalid/self target is
+  `400 VALIDATION_FAILED`; deletes/reassignments are audited.
+- `GET /admin/newsletter/subscribers` and
+  `GET /admin/newsletter/subscribers/export` are `content:write`, `no-store`;
+  the CSV export is audited without subscriber emails in the audit diff.
+
+## Identity endpoints
+| Method | Path | Auth | Behaviour |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/password/forgot` | Public, throttled | Validate email format (`400`), always neutral `202 { status: 'accepted' }`; eligible active password user gets token + `PasswordResetRequested` |
+| `POST` | `/api/v1/auth/password/reset` | Public, throttled | `204`; `{ token, newPassword }`; single-use signed/hashed expiring token; bumps `token_version`; revokes all sessions; invalidates token-version store; emits `PasswordChanged`; bad/reused/expired/wrong-purpose token `400 INVALID_TOKEN` |
+| `POST` | `/api/v1/auth/email/verify` | Public, throttled | `200 { status: 'verified' }`; `{ token }`; consumes token, marks verified, emits `ClientEmailVerified` |
+| `POST` | `/api/v1/auth/email/resend` | Bearer, throttled | `202 { status: 'accepted' }` neutral; replaces token for unverified client and emits `EmailVerificationRequested`; no-op when verified/staff |
+| `GET` | `/api/v1/auth/me/data-export` | Bearer, throttled | `202 { status: 'queued' }`; creates/returns active request and enqueues export job |
+| `POST` | `/api/v1/auth/me/deletion-request` | Bearer, throttled | `202 { status: 'requested' }`; idempotent, immediate disable/revocation, retention-aware event process |
+
+Auth responses (`register`, `login`, `me`) add `emailVerified: boolean`.
+Registration issues a verification token/email transactionally and remains
+usable before verification; gated commerce actions return
+`422 EMAIL_VERIFICATION_REQUIRED` per `REQUIRE_VERIFIED_EMAIL_FOR` (default
+`rx,subscription`; empty disables). Gating reads go through
+`IdentityFacadePort`. All auth routes share the 10-per-10-min auth throttle and
+`no-store`; logs and audits never contain secrets/tokens/exported data.
+
+## Identity environment/config keys
+`AUTH_TOKEN_SECRET` (dev default rejected in production),
+`PASSWORD_RESET_TTL_MINUTES=30`, `EMAIL_VERIFICATION_TTL_HOURS=24`,
+`REQUIRE_VERIFIED_EMAIL_FOR=rx,subscription`, `DATA_EXPORT_URL_TTL_HOURS=24`
+(capped at 168h), `CHAT_RETENTION_DAYS=30`. `IDEMPOTENCY_RETENTION_HOURS` is
+reused for idempotency cleanup.
+
+## Retention and deletion
+See `runbooks/data-retention-and-deletion.md` for the per-context deletion and
+anonymisation matrix, backend housekeeping jobs, export contents, and open legal
+questions. Account deletion is documented/idempotent and immediately disables
+the account; clinical/financial records are retained or anonymised per that
+policy rather than hard-deleted where retention law applies.

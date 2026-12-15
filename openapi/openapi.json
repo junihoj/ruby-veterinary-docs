@@ -442,6 +442,405 @@
         "x-required-permissions": []
       }
     },
+    "/auth/password/forgot": {
+      "post": {
+        "operationId": "forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Reset request accepted if eligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AuthActionAcceptedResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Request a password reset link (neutral response)",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
+    "/auth/password/reset": {
+      "post": {
+        "operationId": "resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed"
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_TOKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reset password with a signed single-use token",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
+    "/auth/email/verify": {
+      "post": {
+        "operationId": "verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/EmailVerifiedResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED or INVALID_TOKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Verify account email with a signed single-use token",
+        "tags": [
+          "Auth"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
+    "/auth/email/resend": {
+      "post": {
+        "operationId": "resendEmailVerification",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Verification resend accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AuthActionAcceptedResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Resend email verification link (neutral response)",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/auth/me/data-export": {
+      "get": {
+        "operationId": "requestDataExport",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Export queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DataExportQueuedResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Queue an async account data export",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
+    "/auth/me/deletion-request": {
+      "post": {
+        "operationId": "requestAccountDeletion",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Deletion request accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountDeletionRequestedResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Request account deletion (idempotent)",
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-permissions": []
+      }
+    },
     "/admin/staff-accounts": {
       "get": {
         "operationId": "listStaffAccounts",
@@ -4038,6 +4437,55 @@
         ]
       }
     },
+    "/articles/redirects": {
+      "get": {
+        "operationId": "listArticleRedirects",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Deterministic redirect mappings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ArticleSlugRedirectResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Published historical→canonical article slug mappings",
+        "tags": [
+          "Publishing"
+        ],
+        "security": [],
+        "x-required-permissions": []
+      }
+    },
     "/articles/{slug}": {
       "get": {
         "operationId": "getArticle",
@@ -4074,6 +4522,32 @@
               }
             }
           },
+          "301": {
+            "description": "Historical published slug redirects to the canonical article slug.",
+            "headers": {
+              "Location": {
+                "description": "Canonical article API path",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "canonicalSlug"
+                  ],
+                  "properties": {
+                    "canonicalSlug": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "RESOURCE_NOT_FOUND — unknown slug.",
             "content": {
@@ -4095,7 +4569,7 @@
             }
           }
         },
-        "summary": "Article detail with author, related feed, SEO metadata",
+        "summary": "Article detail; 301 with canonical slug for a historical published slug",
         "tags": [
           "Publishing"
         ],
@@ -4625,6 +5099,86 @@
         "x-required-permissions": [
           "content:write"
         ]
+      },
+      "delete": {
+        "operationId": "deleteArticle",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "VALIDATION_FAILED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing content:delete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown article.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Hard-delete a never-published article",
+        "tags": [
+          "Publishing"
+        ],
+        "x-required-permissions": [
+          "content:delete"
+        ]
       }
     },
     "/admin/articles/{id}/images": {
@@ -4955,6 +5509,454 @@
         ],
         "x-required-permissions": [
           "content:write"
+        ]
+      }
+    },
+    "/admin/categories/{id}": {
+      "delete": {
+        "operationId": "deleteCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reassignTo",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "VALIDATION_FAILED — invalid reassignTo target.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing content:delete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown category.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CATEGORY_IN_USE — used without reassignTo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a category, reassigning its articles when used",
+        "tags": [
+          "Publishing"
+        ],
+        "x-required-permissions": [
+          "content:delete"
+        ]
+      }
+    },
+    "/admin/newsletter/subscribers": {
+      "get": {
+        "operationId": "listAdminNewsletterSubscribers",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Email search",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "ISO date lower bound",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "ISO date upper bound",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1–100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nls_… cursor",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscriber page and counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NewsletterAdminSubscriberResponse"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/NewsletterAdminMetaResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED — invalid filter or cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing content:write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Filtered newsletter subscriber list with status counts",
+        "tags": [
+          "Publishing"
+        ],
+        "x-required-permissions": [
+          "content:write"
+        ]
+      }
+    },
+    "/admin/newsletter/subscribers/export": {
+      "get": {
+        "operationId": "exportAdminNewsletterSubscribers",
+        "parameters": [
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED — invalid filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing content:write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Audited CSV export of filtered newsletter subscribers",
+        "tags": [
+          "Publishing"
+        ],
+        "x-required-permissions": [
+          "content:write"
+        ]
+      }
+    },
+    "/admin/tags/{id}": {
+      "delete": {
+        "operationId": "deleteTag",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reassignTo",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "400": {
+            "description": "VALIDATION_FAILED — invalid reassignTo target.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS or TOKEN_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "STAFF_ONLY — missing content:delete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND — unknown tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "TAG_IN_USE — used without reassignTo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Delete a tag, reassigning its articles when used",
+        "tags": [
+          "Publishing"
+        ],
+        "x-required-permissions": [
+          "content:delete"
         ]
       }
     },
@@ -17203,6 +18205,18 @@
         "type": "object",
         "properties": {}
       },
+      "ForgotPasswordRequestDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ResetPasswordRequestDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "VerifyEmailRequestDto": {
+        "type": "object",
+        "properties": {}
+      },
       "CreateStaffAccountDto": {
         "type": "object",
         "properties": {}
@@ -17675,6 +18689,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "emailVerified": {
+            "type": "boolean",
+            "description": "True when identity.users.email_verified_at is set (M14)."
           }
         },
         "required": [
@@ -17682,7 +18700,8 @@
           "email",
           "displayName",
           "kind",
-          "roles"
+          "roles",
+          "emailVerified"
         ]
       },
       "TokenPairResponse": {
@@ -17724,6 +18743,62 @@
         "required": [
           "tokens",
           "user"
+        ]
+      },
+      "AuthActionAcceptedResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "EmailVerifiedResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "DataExportQueuedResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "AccountDeletionRequestedResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested"
+            ]
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "ClinicStandardHoursResponse": {
@@ -22185,6 +23260,125 @@
           "images"
         ]
       },
+      "ArticleSlugRedirectResponse": {
+        "type": "object",
+        "properties": {
+          "oldSlug": {
+            "type": "string"
+          },
+          "canonicalSlug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "oldSlug",
+          "canonicalSlug"
+        ]
+      },
+      "NewsletterAdminSubscriberResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "source": {
+            "type": "object",
+            "nullable": true
+          },
+          "consentedAt": {
+            "type": "string"
+          },
+          "confirmedAt": {
+            "type": "object",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "status",
+          "source",
+          "consentedAt",
+          "confirmedAt",
+          "createdAt"
+        ]
+      },
+      "PaginationMetaResponse": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number"
+          },
+          "cursor": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "number"
+          }
+        }
+      },
+      "NewsletterAdminCountsResponse": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "number"
+          },
+          "confirmed": {
+            "type": "number"
+          },
+          "unsubscribed": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending",
+          "confirmed",
+          "unsubscribed",
+          "total"
+        ]
+      },
+      "NewsletterAdminMetaResponse": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetaResponse"
+          },
+          "cached": {
+            "type": "boolean",
+            "description": "True when the response was served from a short-TTL cache."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/NewsletterAdminCountsResponse"
+          }
+        },
+        "required": [
+          "requestId",
+          "timestamp",
+          "counts"
+        ]
+      },
       "CategoryResponse": {
         "type": "object",
         "properties": {
@@ -23388,24 +24582,6 @@
           "email",
           "expiresAt"
         ]
-      },
-      "PaginationMetaResponse": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "number"
-          },
-          "cursor": {
-            "type": "object",
-            "nullable": true
-          },
-          "hasMore": {
-            "type": "boolean"
-          },
-          "total": {
-            "type": "number"
-          }
-        }
       },
       "ResponseMetaResponse": {
         "type": "object",

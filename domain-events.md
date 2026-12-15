@@ -89,7 +89,13 @@ All four events are published by Pharmacy Authorisation (post-commit, never insi
 | `ArticleUnpublished` | article id, reason | Article withdrawn |
 | `NewsletterSubscriptionRequested` | subscriber id, email, source, confirmation URL, unsubscribe URL, consent version | Pending subscriber created or refreshed; drives the confirmation email |
 | `NewsletterSubscribed` | subscriber id, email, source, unsubscribe URL | Pending subscriber confirmed the double opt-in (only on the real transition) |
-| `ClientRegistered` | client id, user id | New client account created |
+| `ClientRegistered` | `userId` (account user id; no client profile row exists yet) | New client account created transactionally with verification-token issuance |
+| `ClientEmailVerified` | `userId` | Verification token consumed successfully |
+| `EmailVerificationRequested` | `userId`, `verificationUrl`, `expiresAt` | Registration or resend issues a verification token |
+| `PasswordResetRequested` | `userId`, `resetUrl`, `expiresAt` | Forgot flow issues a reset token |
+| `PasswordChanged` | `userId` | Password reset updates credentials and invalidates sessions/token version |
+| `DataExportReady` | `userId`, `requestId`, `downloadUrl`, `expiresAt` | Export archive stored and signed URL generated |
+| `AccountDeletionRequested` | `userId`, `requestId` | Deletion request accepted and account immediately disabled |
 | `StaffRoleGranted` | user id, role | Practice manager granted a role |
 
 ## Notifications (raised, not a consumer of itself)
@@ -127,7 +133,7 @@ All four events are published by Pharmacy Authorisation (post-commit, never insi
 | `ArticlePublished` | Publishing | Clinic Content (render), Notifications (digest) |
 | `NewsletterSubscriptionRequested` | Publishing | Notifications (confirmation email) |
 | `NewsletterSubscribed` | Publishing | Notifications (welcome email), Operations |
-| `ClientRegistered` | Identity & Access | Care Coordination, Notifications |
+| `ClientRegistered` | Identity & Access | Notifications (`account-welcome`) |
 | `NotificationDelivered` | Notifications | Care Coordination (form-alert truth), Operations |
 | `AlertRaised` | Operations (persisted alerts); Notifications (M9 delivery failures) | Operations (maps delivery dead letters; ignores self-origin alerts); Care Coordination (links form ledger rows) |
 | `OutboxEventDead` | Shared integration (outbox dispatcher) | Operations (`outbox_dead`) |
@@ -250,3 +256,34 @@ All identity events carry ids/roles/URLs only. No password is ever present.
 The invitation URL is a signed, expiring, one-time link; it contains no
 password. Events are persisted through the outbox and registered in
 `INTEGRATION_EVENT_TYPES`.
+
+---
+
+## M14 — Publishing and identity lifecycle events
+
+All M14 events carry ids/timestamps/URLs only where delivery requires them; no
+passwords, token hashes, or secrets are present. Token-bearing URLs are present
+only on the delivery events that need them.
+
+| Event | Payload | Publisher | Consumers |
+|---|---|---|---|
+| `ClientRegistered` | userId | Identity | Notifications (`account-welcome`) |
+| `ClientEmailVerified` | userId | Identity | Audit/consumers as needed (no customer email in v1) |
+| `EmailVerificationRequested` | userId, verificationUrl, expiresAt | Identity | Notifications (`email-verification`) |
+| `PasswordResetRequested` | userId, resetUrl, expiresAt | Identity | Notifications (`password-reset`) |
+| `PasswordChanged` | userId | Identity | Notifications (`password-changed`) |
+| `DataExportReady` | userId, requestId, downloadUrl, expiresAt | Identity | Notifications (`data-export-ready`) |
+| `AccountDeletionRequested` | userId, requestId | Identity | Publishing (newsletter unsubscribe), Commerce (cancel subscriptions, revoke grants, retain financial records), Client & Patient Records (anonymise contact, pseudonymise/purge uploads), Care Messaging (delete user-linked chat data), Care Coordination (redact contact fields, retain clinical/upload metadata), Pharmacy Authorisation (retain clinical records) |
+
+`StaffInvited`, `StaffInvitationAccepted`, `StaffRoleGranted`,
+`StaffRoleRevoked`, `StaffDeactivated`, and `StaffReactivated` from M13 remain
+registered and wired; `StaffRoleGranted`/`StaffRoleRevoked` continue to drive
+the `staff-role-changed` notification.
+
+### Publisher / subscriber matrix (M14 additions)
+
+| Event | Publisher | Subscribers |
+|---|---|---|
+| `ClientRegistered`, `EmailVerificationRequested`, `PasswordResetRequested`, `PasswordChanged`, `DataExportReady` | Identity & Access | Notifications |
+| `ClientEmailVerified` | Identity & Access | consumers/audit as needed |
+| `AccountDeletionRequested` | Identity & Access | Publishing, Commerce, Client & Patient Records, Care Messaging, Care Coordination, Pharmacy Authorisation |

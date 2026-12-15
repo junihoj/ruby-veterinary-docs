@@ -120,6 +120,8 @@ All requirements are itemised as checklists in `functional-requirements.md`. Thi
 
 Online video consultations, pet insurance, multi-clinic or chain support, native mobile apps, in-house payment processing. See `vision.md` section 8.
 
+**M14 PRD gap note — publishing social features:** social sharing, commenting, and syndication remain explicitly out of scope for the API and web content plan. Module 2's "social sharing" reference is a front-end presentation/sharing concern and does not imply a backend sharing/commenting/syndication service; the publishing API supplies `301` canonical redirects and a redirect mapping list only. Recorded as a permanent scope boundary unless a future PRD revision changes it.
+
 ---
 
 # 7. Non-Functional Requirements

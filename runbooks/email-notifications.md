@@ -36,6 +36,7 @@ transports and requires complete SMTP credentials.
 | `EMAIL_FROM_ADDRESS` | `no-reply@ruby-veterinary.example.com` | same | verified sender/domain |
 | DKIM | optional | unset | recommended, all three values together |
 | Newsletter token secret | dev default | CI secret | unique long random value |
+| Auth token secret (`AUTH_TOKEN_SECRET`) | dev default | CI secret | unique long random value; default rejected in production |
 | Jobs | `JOBS_ENABLED=true` | `false` (inline) | `true` |
 | Mailpit | `http://localhost:8025` | not used | never used |
 
@@ -76,7 +77,15 @@ APP_PUBLIC_URL=http://localhost:3000
 NEWSLETTER_TOKEN_SECRET=dev-newsletter-token-secret-change-me
 NEWSLETTER_CONFIRM_REDIRECT_URL=http://localhost:3001/newsletter/confirmed
 NEWSLETTER_UNSUBSCRIBE_REDIRECT_URL=http://localhost:3001/newsletter/unsubscribed
+AUTH_TOKEN_SECRET=dev-auth-token-secret-change-me
+PASSWORD_RESET_TTL_MINUTES=30
+EMAIL_VERIFICATION_TTL_HOURS=24
+DATA_EXPORT_URL_TTL_HOURS=24
 ```
+
+`AUTH_TOKEN_SECRET` signs password-reset and email-verification tokens; the
+production boot rejects the development default. `DATA_EXPORT_URL_TTL_HOURS` is
+capped at 7 days (168 hours).
 
 Generate a flow (appointment request, intake, prescription decision, or
 newsletter subscribe) and open Mailpit. The confirmation email contains the
@@ -90,8 +99,9 @@ pnpm email:preview
 ```
 
 Previews are written to `dist/email-previews/<template-id>/` with subject, HTML,
-text, and any headers. There are 32 templates; only flows with an existing source
-event are wired in M9.
+text, and any headers. There are 35 templates; flows with an existing source
+event are wired (including the M14 identity/account lifecycle templates listed
+below).
 
 ---
 
@@ -226,8 +236,35 @@ unsubscribe token cannot confirm. Confirm links expire after
 
 `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
 headers are emitted on marketing mail. Suppression applies to marketing mail
-only. Admin subscriber listing with filters/counts and CSV export is deferred to
-M14.
+only.
+
+Admin newsletter administration (M14):
+- `GET /api/v1/admin/newsletter/subscribers` (`content:write`, `no-store`)
+  supports `status`, `q`, `source`, `from`, `to`, `limit`, `cursor` and returns
+  `meta.counts` (`pending`, `confirmed`, `unsubscribed`, `total`).
+- `GET /api/v1/admin/newsletter/subscribers/export` (`content:write`, `no-store`)
+  applies the same filters and returns a `text/csv; charset=utf-8` attachment
+  (`newsletter-subscribers.csv`) with RFC 4180 quoting and formula-prefix
+  neutralisation. The export is audited as `newsletter.subscribers.export`
+  with redacted filters and row count only; subscriber emails are never written
+  into audit diffs.
+
+M14 account templates and links:
+- `account-welcome` — `ClientRegistered`
+- `email-verification` — `EmailVerificationRequested`; link is
+  `{APP_PUBLIC_URL}/verify-email?token=...` (TTL `EMAIL_VERIFICATION_TTL_HOURS`,
+  default 24)
+- `password-reset` — `PasswordResetRequested`; link is
+  `{APP_PUBLIC_URL}/reset-password?token=...` (TTL `PASSWORD_RESET_TTL_MINUTES`,
+  default 30)
+- `password-changed` — `PasswordChanged`
+- `data-export-ready` — `DataExportReady`; signed download URL with expiry from
+  `DATA_EXPORT_URL_TTL_HOURS` (default 24, capped at 7 days)
+
+Self-service auth endpoints are throttled at 10 per 10 minutes per IP; logs,
+audit diffs, and email contexts never include passwords, raw tokens, token
+hashes, or exported data. `AccountDeletionRequested` unsubscribes matching
+newsletter subscribers.
 
 ---
 
@@ -257,7 +294,7 @@ Metrics:
 
 | Symptom | Check |
 |---|---|
-| API refuses to boot in production | `EMAIL_TRANSPORT=smtp`; host/from/user/pass set; newsletter secret changed from default; DKIM values all-or-none |
+| API refuses to boot in production | `EMAIL_TRANSPORT=smtp`; host/from/user/pass set; newsletter and auth token secrets changed from defaults; DKIM values all-or-none |
 | Mailpit inbox stays empty | API `.env` points at `localhost:1025`, `SMTP_SECURE=false`, Mailpit healthy |
 | `degraded` readiness | DNS, firewall, provider credentials, sender verification |
 | Delivery stuck `sending` | Lease expires after `EMAIL_LEASE_SECONDS`; the 30s sweeper requeues it |

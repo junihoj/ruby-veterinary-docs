@@ -63,11 +63,35 @@ Every job encrypts before upload and runs from the VPS to the offsite bucket; a 
 
 # Retention and Deletion
 
-Retention honours both operational needs and privacy obligations:
+Retention honours both operational needs and privacy obligations. The detailed
+per-context matrix and open legal questions live in
+`../runbooks/data-retention-and-deletion.md` (M14).
 
-- Client medical-history uploads are deleted on verified client deletion request; backups containing them age out through the retention schedule above, and the deletion request is logged
-- Audit rows are retained beyond business data where required by the clinic's policy
-- Retention expiry is automated, not manual
+- Account deletion requests are accepted idempotently and immediately disable
+  the identity account, revoke sessions, bump token version, and emit
+  `AccountDeletionRequested`; contexts apply retention-aware changes within
+  their own ownership.
+- Client contact profiles are anonymised while pets and clinical records remain
+  pseudonymously retained; medical-history upload objects and intake history
+  upload objects are deleted from object storage and their metadata references
+  are marked `deleted/<id>`. Backups containing them age out through the
+  retention schedule above, and the deletion request is retained as logged
+  process metadata.
+- Commerce orders, payments, refunds, and fulfilment records are retained for
+  financial retention; active subscriptions are cancelled and download grants
+  revoked.
+- Care-messaging user-linked chat data is deleted per retention policy; the
+  daily `messaging.chat.retention` job purges inactive conversations older than
+  `CHAT_RETENTION_DAYS` (default 30) in bounded batches.
+- Active identity sessions, expired password/verification tokens, and expired
+  account export archives are purged by daily pg-boss housekeeping jobs;
+  expired export objects are deleted and object keys cleared while safe request
+  metadata is retained.
+- Audit rows are retained beyond business data where required by the clinic's policy.
+- Retention expiry is automated, not manual; open legal questions about exact
+  retention periods, tax/clinical obligations, backup aging, email tombstone
+  handling, and binary export inclusion are recorded in the policy runbook for
+  owner decision.
 
 # Restore Procedures
 
