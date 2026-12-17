@@ -102,6 +102,11 @@ jobs:
           print(f'Validated {len(files)} domain YAML files covering {len(seen)} operations')
           PY
 
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Check local Markdown links
         run: |
           python3 - <<'PY'

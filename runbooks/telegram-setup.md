@@ -199,10 +199,10 @@ not need re-registering every time.
 7. Verify the API is reachable through the tunnel before touching Telegram:
 
    ```bash
-   curl https://dev-api.ruby-veterinary.com/health
+   curl https://dev-api.ruby-veterinary.com/api/v1/health/live
    ```
 
-   If `/health` fails, fix the tunnel or local API first. Telegram errors will
+   If the liveness probe fails, fix the tunnel or local API first. Telegram errors will
    be misleading otherwise.
 
 ## A7. Verify Telegram wiring

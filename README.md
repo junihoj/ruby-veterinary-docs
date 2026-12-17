@@ -58,8 +58,9 @@ This repository is the specification source of truth for the product. The implem
 | [database/](database/) | Database architecture, migrations, performance, backup and recovery |
 | [data-model/](data-model/) | Per-context table models: entities, types, invariants, indexes |
 | [implementations/](implementations/) | Implementation plans sequencing spec into code |
-| [openapi/](openapi/) | OpenAPI 3.1 specs mirroring the API contract |
-| [runbooks/](runbooks/) | Operational setup and recovery guides (Telegram, email, AI) |
+| [openapi/](openapi/) | Generated OpenAPI 3.0.3 contract and domain YAML views |
+| [runbooks/](runbooks/) | Operational setup and recovery guides (Telegram, email, AI, resilience/performance) |
+| [security/threat-model.md](security/threat-model.md) | Engineering threat notes for Rx, uploads, chat/Telegram, payments, privacy, and configuration |
 | [strategic-architecture/](strategic-architecture/) | Context map, event flows, ownership matrices, architecture rules |
 | [ui-ux/](ui-ux/) | Design system, components, accessibility, emergency patterns, Stitch prompts |
 
@@ -70,7 +71,7 @@ This repository is the specification source of truth for the product. The implem
 | [data-model/](data-model/) | Detailed data model specifications |
 | [openapi/](openapi/) | OpenAPI YAML specifications |
 | [strategic-architecture/](strategic-architecture/) | Context maps and architecture rules |
-| [runbooks/](runbooks/) | Operational setup, health, and recovery runbooks |
+| [runbooks/](runbooks/) | Operational setup, health, resilience/performance, and recovery runbooks |
 | [ui-ux/](ui-ux/) | Design system and UI specifications |
 
 ---

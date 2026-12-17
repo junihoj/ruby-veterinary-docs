@@ -26,7 +26,7 @@ It is derived from `vision.md`, `functional-requirements.md`, and `non-functiona
 
 ## 1.1 Product Overview
 
-ruby-veterinary is a single veterinary clinic's complete digital front door: an informational website with emergency-first contact display, online booking and client intake, an educational blog operated by clinic staff, a WhatsApp triage bot with human handover, and an online store selling general supplies, therapeutic diets, and prescription items behind a veterinarian authorisation workflow.
+ruby-veterinary is a single veterinary clinic's complete digital front door: an informational website with emergency-first contact display, online booking and client intake, an educational blog operated by clinic staff, a web-chat triage bot with Telegram staff handoff (WhatsApp is a planned later phase), and an online store selling general supplies, therapeutic diets, and prescription items behind a veterinarian authorisation workflow.
 
 ## 1.2 Key Value Propositions
 
@@ -279,3 +279,32 @@ Qualitative signals and the binding numeric targets live in `vision.md` section 
 | Version | Date | Change |
 |---------|------|--------|
 | 1.0.0 | 2026-10-06 | Initial PRD derived from vision and requirements checklists |
+
+
+---
+
+# M15 Status Reconciliation
+
+This section records what changed after the v1.0.0 API Implementation Summary and
+keeps the PRD honest about scope and evidence.
+
+- **Messaging/inbox:** current architecture is web chat plus Telegram staff
+  handoff. WhatsApp Business API adapter/webhook remains a planned later phase;
+  the WhatsApp Integrity NFR applies only when/if WhatsApp ships. The shared
+  inbox and alert dashboard requirements are met through the Operations API
+  (`/admin/inbox/conversations`, `/admin/alerts`, `/admin/dashboard`), not a
+  third-party WhatsApp inbox tool.
+- **Out-of-scope publishing additions:** social sharing widgets, comments, and
+  syndication remain explicitly out of scope.
+- **Back office:** catalog onboarding, clinic content, staff accounts, and the
+  media library are implemented as API surfaces (M12-M13); the visual
+  no-code front end remains separate front-end work.
+- **Resilience/performance:** M15 added public stale-if-error reads, provider
+  failure handling, Redis-backed rate limiting option, security hardening,
+  k6/Node performance smoke tooling, and an AI evaluation harness. API-level
+  evidence is recorded in `runbooks/resilience-and-performance.md` and the API
+  Implementation Summary v2.0.0. End-to-end 3-second page timing, WCAG, 99.9%
+  uptime measurement, CDN/TLS/hosting, and real-provider AI quality still
+  require deployment/front-end/owner evidence and are not claimed here.
+- **Deferred:** WhatsApp, outbound partner webhooks, front-end screens, and
+  production credentials/legal review remain deferred.

@@ -31,3 +31,28 @@
 ## 5. Scalability & Maintainability
 - [ ] **No-Code Back Office**: The blogging platform and product manager must be completely manageable via a visual editor, allowing non-technical veterinary staff to add posts or alter item prices easily.
 - [ ] **Catalog Scalability**: The store architecture must support scaling from initial inventory sizes up to hundreds of distinct product SKUs without causing page latency or checkout delays.
+
+
+---
+
+# M15 Evidence Status
+
+Checkboxes above remain unchecked unless the end-to-end requirement is proven.
+M15 adds API-side evidence and links it explicitly:
+
+| Requirement | Status | Evidence / remaining owner |
+|---|---|---|
+| Graceful Degradation | Partial ? API implemented | Public stale-if-error reads, checkout 503/compensation, intake persistence + retryable SMTP, storage/AI/Telegram failure handling and tests (`test/m15.e2e-spec.ts`, unit specs, `runbooks/resilience-and-performance.md`). Front-end fallback text/phone display remains separate. |
+| WhatsApp Integrity | Not applicable yet | WhatsApp is a planned later phase; current architecture is web chat + Telegram. Scope the requirement to the phase when WhatsApp ships. |
+| Bot Response Latency (2 s) | Not proven end-to-end | API smoke budgets for chat session creation (k6/Node perf tooling); real assistant latency, WhatsApp/Telegram transport, and deployed environment measurement remain unproven. |
+| Page Load Time / Automatic Image Optimization | Not proven here | WebP renditions and media validation exist in the API; page timing/CDN/front-end image usage require front-end/deployment evidence. |
+| Privacy Compliance | Partial / owner action | API has account export, deletion request workflow, privacy-safe logging/audit, and `runbooks/data-retention-and-deletion.md` open legal questions. Privacy policy, cookie consent banner, and legal review are front-end/owner items. |
+| 99.9% Availability / Uptime | Not proven | Requires hosting/SLO measurement; API has health probes and degraded-mode handling. |
+| Catalog Scalability | Partial | Product/catalog API coverage complete; perf smoke covers catalog list/detail. Capacity at hundreds of SKUs and deployed load still need staging measurement. |
+| No-Code Back Office | Partial | API supports catalog, clinic content, media, and staff admin; visual editor UI is separate front-end work. |
+| Mobile-First / Accessibility / 3-Second UX Clarity | Not proven here | Front-end/deployment requirements; API exposes alt text, media renditions, and public content reads. |
+| Payment Security | API side implemented | Hosted checkout (Paystack) keeps card data off API; mock refused in production; webhook raw-body signature verification/dedupe/alerting. PCI attestation/owner account remain external. |
+
+M15 tooling: `pnpm perf:smoke` / `pnpm perf:full` (k6), `pnpm ai:eval`, dependency
+audit allowlist, secret scanning, and production configuration assertions. See
+`implementations/api/api-implementation-summary.md` v2.0.0 for the closure matrix.

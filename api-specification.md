@@ -132,7 +132,7 @@ Auth failure semantics (stable `code` surface):
 - Password reset consumes the token once, updates the password hash, bumps `token_version` (immediately invalidating existing access tokens), and revokes all refresh sessions. Forgot responses are neutral for unknown, inactive, or passwordless accounts.
 - Self-service auth, export, and deletion endpoints are `Cache-Control: no-store`; logs and audit never contain passwords, raw tokens, token hashes, reset/verification URLs with tokens, or exported archive data.
 
-Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-Control: public, max-age=60`; all auth responses and staff reads/writes answer `Cache-Control: no-store`. `GET /articles/redirects` and article `301` redirects are cacheable (`public, max-age=60`). Admin newsletter list/export are `no-store`.
+Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-Control: public, max-age=60`; all auth responses and staff reads/writes answer `Cache-Control: no-store`. `GET /articles/redirects` and article `301` redirects are cacheable (`public, max-age=60`). Admin newsletter list/export are `no-store`. M15 adds stale-on-error only for the allowlisted anonymous public reads (catalog, published articles, categories/tags, clinic content, excluding signed document-download URLs, `301` redirects, health, metrics, and all personalised/admin routes): after freshness expires, a database/connectivity failure may serve the cached copy with `X-Cache: stale` and `Cache-Control: public, max-age=0, stale-if-error=<STALE_IF_ERROR_SECONDS>`. Domain errors are never masked. The cache is process-local, so multi-instance deployments can briefly disagree and restarts lose stale copies.
 
 ## Clinic Content API
 
@@ -152,7 +152,7 @@ Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-C
 |--------|------|------|---------|
 | `POST` | `/api/v1/appointment-requests` | Optional | Submit intake form; email routing fires |
 | `POST` | `/api/v1/clients/intake` | Public or Bearer | New-client registration with history files |
-| `POST` | `/api/v1/uploads/sign` | Bearer | Issue signed upload URL for PDF/JPEG history (`medical_history` records an `upl_…` row; `cms_media` presigns only, reserved for M7) |
+| `POST` | `/api/v1/uploads/sign` | Bearer | Issue signed upload URL for PDF/JPEG history (`medical_history` records an `upl_…` row); owner-local media library flows live under `/admin/media` (M13) |
 | `GET` | `/api/v1/clients/intake/:id/status` | Bearer | Submission status |
 | `GET` | `/api/v1/admin/appointment-requests` | Staff (`care:write`) | Triage queue, status filter |
 | `PATCH` | `/api/v1/admin/appointment-requests/:id` | Staff (`care:write`) | Triage: `received → triaged → scheduled \| declined` (`409 STATE_CONFLICT` on invalid transitions) |
@@ -226,7 +226,7 @@ Admin newsletter administration (M14) adds `GET /api/v1/admin/newsletter/subscri
 | `GET` | `/api/v1/orders` | Bearer | Order history with fulfilment state |
 | `GET` | `/api/v1/orders/:id` | Bearer | Single order incl. Rx status and download grants |
 | `GET` | `/api/v1/orders/:id/downloads` | Bearer | Downloadable files granted on the order, with remaining counts and expiry |
-| `POST` | `/api/v1/downloads/:grantId/url` | Bearer | Issue a short-lived signed URL for one granted file (ADR-0009) |
+| `POST` | `/api/v1/downloads/:grantId/url` | Bearer | Issue a short-lived signed URL for one granted file (ADR-0016) |
 | `POST`/`PATCH`/`DELETE` | `/api/v1/subscriptions` | Bearer | Auto-refill management (physical simple/variable products only) |
 | `POST` | `/api/v1/admin/products` etc. | Staff (`catalog:write`) | Catalog maintenance across all seven product types |
 | `POST` | `/api/v1/admin/products/:id/download-files` | Staff (`catalog:write`) | Create a downloadable file record and receive a presigned PUT upload URL |
@@ -428,12 +428,12 @@ the token is required, otherwise only loopback clients may scrape it.
 
 | Surface | Limit | Behaviour |
 |---------|-------|-----------|
-| Public reads | 120 req/min per IP | Cached upstream; `429` with `Retry-After` beyond |
+| Public reads | 120 req/min per IP | Cached upstream; `429` with `Retry-After` beyond. `THROTTLE_STORE=memory` is dev/test only; multi-instance production uses `THROTTLE_STORE=redis` + `REDIS_URL` (fail-closed 503 on Redis errors). |
 | Form and newsletter submits | 5 per 10 min per IP | Spam control |
 | Auth endpoints | 10 per 10 min per IP | Brute-force control |
 | Chat sessions (per IP) | 20 msg/min per IP | Inspects `X-Forwarded-For`; `429` with `Retry-After` |
 | Chat sessions (per session) | 10 msg/min per session | In-memory token bucket; `error code:RATE_LIMITED` on WebSocket |
-| Webhooks | Provider retry schedule | Deduplicated, never rate-limited into data loss |
+| Webhooks | Provider retry schedule | Deduplicated, never rate-limited into data loss; invalid signatures are alerted and abuse-controlled separately |
 | Staff writes | Generous | Throttled only to protect shared inboxes |
 
 # Idempotency
@@ -460,7 +460,15 @@ Machine-readable specifications are generated from the NestJS controllers with S
 
 # Graceful Degradation Contract
 
-When an external dependency fails, endpoints degrade rather than erroring into a blank screen: catalog and articles serve cached responses, checkout returns `503 DEPENDENCY_UNAVAILABLE` with a plain-language fallback instruction and the clinic phone number, and intake falls back to email-only submission. This satisfies the Reliability requirement in `non-functional-requirements.md`.
+When an external dependency fails, endpoints degrade safely rather than exposing internals or leaving half-created state:
+
+- Allowlisted public reads serve a stale cached copy with `X-Cache: stale` and `stale-if-error` when the DB is unavailable and the stale window has not expired; cache misses/non-cacheable reads return `503 DEPENDENCY_UNAVAILABLE` with a safe message.
+- Checkout returns `503 DEPENDENCY_UNAVAILABLE` with a plain-language fallback and clinic phone when available; the committed order is compensated/cancelled, stock reservations released, and no pending payment remains.
+- Intake and forms persist first, then notify through the retryable notification queue; there is no email-only intake path. If SMTP is down, deliveries retry/dead-letter and staff alerts remain visible on the dashboard.
+- AI provider failures return a fixed safe reply (assistant unavailable, a team member will follow up) with the clinic phone; the final WebSocket `done` frame includes `offerHandoff: true` so the client can offer staff handoff. No tokens are charged and an hourly-deduped Operations alert is raised.
+- Storage failures leave uploads pending/not ready and fail synchronous confirmations with a safe dependency error; no ready asset or export email is produced.
+
+Production boot fails closed through `assertProductionConfig()` for unsafe integration settings, including missing `OPENAI_API_KEY` unless `AI_REQUIRED=false` is explicitly set for a logged degraded rollout. Request bodies over `REQUEST_BODY_LIMIT_BYTES` return `413 PAYLOAD_TOO_LARGE`. Helmet headers and strict CORS from `CORS_ORIGINS` are applied. See `runbooks/resilience-and-performance.md` and `security/threat-model.md`.
 
 ---
 
@@ -763,3 +771,16 @@ anonymisation matrix, backend housekeeping jobs, export contents, and open legal
 questions. Account deletion is documented/idempotent and immediately disables
 the account; clinical/financial records are retained or anonymised per that
 policy rather than hard-deleted where retention law applies.
+
+
+---
+
+# M15 ? Resilience, Performance, and Verification
+
+- Public read stale-if-error allowlist and headers as described in the Cache policy and Graceful Degradation Contract.
+- New error mapping: unhandled DB/provider connectivity failures -> `503 DEPENDENCY_UNAVAILABLE`; oversized request bodies -> `413 PAYLOAD_TOO_LARGE`; Redis throttler storage outage -> `503 DEPENDENCY_UNAVAILABLE`.
+- AI provider failure returns the fixed safe reply and `done.offerHandoff: true`; metric `ai_provider_failures_total`; event `AiProviderUnavailable` raises an hourly-deduped `ai_provider_unavailable` operations alert.
+- New configuration: `STALE_IF_ERROR_SECONDS=86400`, `THROTTLE_STORE=memory|redis`, `REDIS_URL`, `AI_REQUIRED=true`, `REQUEST_BODY_LIMIT_BYTES=1048576`.
+- Verification tooling: `pnpm perf:seed`, `pnpm perf:smoke`, `pnpm perf:full` (k6 under `perf/`), `pnpm ai:eval`, `pnpm audit:check` (allowlist in `security/audit-allowlist.json`), Helmet/CORS/body-limit tests, provider-failure unit/e2e coverage, and CI secret scanning.
+- Upload/media confirmation calls `MalwareScannerPort` before an asset becomes ready; default is an explicit no-op hook (not AV protection).
+- Documentation reconciliation: health paths are `/api/v1/health/live` and `/api/v1/health/ready`; WhatsApp remains deferred (web chat + Telegram is current); shared inbox and alert dashboard are delivered by the Operations API; see `runbooks/resilience-and-performance.md`, `security/threat-model.md`, and `implementations/api/api-implementation-summary.md` v2.0.0.

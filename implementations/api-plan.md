@@ -136,7 +136,7 @@ Tasks in order:
     health e2e against the compose database.
 
 Exit: `pnpm lint && pnpm build && pnpm test` green; fresh `migrate deploy` on
-an empty database; `GET /api/v1/health` returns DB status.
+an empty database; `GET /api/v1/health/live` and `GET /api/v1/health/ready` returns DB status.
 
 ---
 
