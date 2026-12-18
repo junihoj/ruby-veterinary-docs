@@ -72,16 +72,29 @@ New M15 settings: `STALE_IF_ERROR_SECONDS=86400`, `THROTTLE_STORE=memory`,
 Prerequisites for a non-production environment with API running:
 
 1. `pnpm db:seed` (baseline catalog/content).
-2. `pnpm perf:seed` (creates/reset the dedicated verified perf client;
-   refuses `NODE_ENV=production`).
-3. Set `BASE_URL` (default `http://localhost:3000/api/v1`),
-   `PERF_EMAIL`, and optionally `PERF_PASSWORD`.
-4. `pnpm perf:smoke` runs the CI-sized Node smoke (public reads, auth,
-   cart add, quote, chat session) and prints JSON with p95 latencies.
-5. `pnpm perf:full` runs the k6 scenarios in `perf/full.js` (catalog,
-   articles, cart/quote); configure `VUS`, `DURATION`, credentials, and run
-   against a staging deployment. Record VUs, duration, data size, hardware,
-   and pass/fail.
+2. `pnpm perf:seed` (creates/resets two verified perf clients,
+   `PERF_EMAIL` default `perf.load@ruby-veterinary.example.com` and
+   `PERF_CHECKOUT_EMAIL` default `perf.checkout@ruby-veterinary.example.com`,
+   plus a dedicated non-Rx product `PERF_PRODUCT_SLUG` default
+   `perf-smoke-product` / variant `PERF_PRODUCT_SKU` default `SKU-PERF-SMOKE`
+   in its own `perf-smoke` category with stock reset to
+   `PERF_STOCK_QUANTITY` default `100000`; refuses `NODE_ENV=production`).
+3. Set `BASE_URL` (default `http://localhost:3000/api/v1`), `PERF_EMAIL`,
+   `PERF_CHECKOUT_EMAIL`, `PERF_PRODUCT_SLUG`, `PERF_ORIGIN`, and optionally
+   `PERF_PASSWORD` (default documented dev value).
+4. `pnpm perf:smoke` runs the CI-sized Node smoke after an unrecorded warm-up
+   of each hot path: 20 public-read iterations (products list/detail,
+   articles), an authenticated cart add/quote loop (20 iterations), a checkout
+   with the mock gateway for the dedicated checkout client, and 3 chat session
+   creations. It prints JSON with p95 latencies, failed/missing counts, and
+   budgets, exiting non-zero on any failed request, latency breach, or missing
+   budgeted sample.
+5. `pnpm perf:full` runs the k6 scenarios in `perf/full.js` (re-exporting
+   `smoke.js`: `public_reads`, `cart_flow`, and `checkout_flow` with public
+   p95 < 300 ms, cart p95 < 400 ms, checkout p95 < 800 ms, error rate < 1%);
+   configure `VUS`, `DURATION`, credentials, `PERF_CHECKOUT_EMAIL`, and
+   `PERF_PRODUCT_SLUG`, and run against a staging deployment. Record VUs,
+   duration, data size, hardware, and pass/fail.
 
 Engineering budgets (not a guarantee for arbitrary hardware):
 
@@ -95,6 +108,51 @@ Engineering budgets (not a guarantee for arbitrary hardware):
 
 These support the 3-second page and 2-second bot NFR goals; end-to-end page
 timing and front-end performance remain separate deployment evidence.
+
+### Recorded local non-production smoke run (2026-12-18)
+
+Environment: Windows local development, Node v24.15.0, pnpm 10.33.2, API built
+with `pnpm build` and started with `pnpm start:prod` against the non-production
+database `localhost:5433` (Postgres pgvector pg16 container) with SeaweedFS
+3.99 available; development config used the memory throttler, mock payment
+gateway, JSON mail transport, and background jobs/sweepers disabled for the
+isolated run. `NODE_ENV` was not `production` (the script refuses production).
+Fixtures were created with `pnpm db:seed` followed by `pnpm perf:seed`.
+
+Command: `pnpm perf:smoke`
+
+```json
+{
+  "baseUrl": "http://localhost:3000/api/v1",
+  "generatedAt": "2026-12-18T20:13:13.322Z",
+  "samples": 149,
+  "failed": 0,
+  "missing": [],
+  "p95": {
+    "products": 5,
+    "product_detail": 4,
+    "articles": 4,
+    "cart_add": 98,
+    "quote": 21,
+    "checkout": 83,
+    "chat_session": 38
+  },
+  "budgets": {
+    "products": 300,
+    "product_detail": 300,
+    "articles": 300,
+    "cart_add": 400,
+    "quote": 400,
+    "checkout": 800,
+    "chat_session": 300
+  },
+  "passed": true
+}
+```
+
+This is local non-production evidence (workstation hardware, cold local Postgres
+with seeded data), not a staging guarantee; the full k6 profile remains the
+repeatable staging procedure and deployment measurement is still required.
 
 ## AI evaluation
 
@@ -113,5 +171,9 @@ set is not clinical validation.
   health, and whether the API is returning 503 before users are throttled.
 - AI outage: check `ai_provider_failures_total` and
   `ai_provider_unavailable` alerts (hourly dedupe).
-- Provider outage drills: fake adapters/tests cover payment, storage, Telegram,
-  SMTP, AI, and database reads; no production fault-injection switch exists.
+- Provider outage drills: the reusable fake-adapter helper
+  (`test/support/provider-fault-drill.ts`) and suites cover payment
+  create-session/refund (throw/timeout), renewal stored-charge drills, storage
+  confirm/export, Telegram outbound, SMTP failed/dead-letter, AI throw/timeout,
+  and database read outage stale/503 behavior; no production fault-injection
+  switch exists.

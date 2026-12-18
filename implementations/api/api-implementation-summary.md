@@ -96,18 +96,21 @@ Commands run locally for M15 (recorded in `implementations/m15.md`):
 |---|---|
 | Typecheck/build | `pnpm exec tsc --noEmit`, `pnpm build` green |
 | Lint | ESLint `--max-warnings=0` green |
-| Unit tests | `pnpm test -- --runInBand`: 50 suites, 302 tests, 35 snapshots passed |
-| E2E | `pnpm test:e2e -- --runInBand`: 20 suites, 240 tests passed (includes `test/m15.e2e-spec.ts` security/stale/cache invalidation) |
+| Unit tests | `pnpm test -- --runInBand`: 50 suites, 305 tests, 35 snapshots passed |
+| E2E | `pnpm test:e2e -- --runInBand`: 21 suites, 250 tests passed (includes `test/provider-failure-drills.e2e-spec.ts` 10/10 and `test/m15.e2e-spec.ts` 5/5 security/stale/cache invalidation) |
 | Migrations/seed | clean temporary database `pnpm prisma migrate deploy` + `pnpm db:seed` green; no M15 migration |
 | OpenAPI | export/baseline/sync/check/lint run in CI/local |
 | Audit | `pnpm audit:check` with allowlist expiry gate |
-| Performance | `pnpm perf:smoke` Node smoke with k6 full profile under `perf/`; record staging results against `runbooks/resilience-and-performance.md` |
+| Performance | `pnpm perf:smoke` recorded local non-production pass (149 samples, 0 failed; p95 ms: products 5, product_detail 4, articles 4, cart_add 98, quote 21, checkout 83, chat_session 38) with k6 full profile under `perf/`; record staging results against `runbooks/resilience-and-performance.md` |
 | AI eval | `pnpm ai:eval` harness and baseline report under `dist/ai-eval/` when KB is seeded |
 | Docs | local link check and generated YAML/OpenAPI validation in docs CI |
 
-M15 failure handling is covered by unit tests and `test/m15.e2e-spec.ts`;
-provider fake-adapter drills for payment/storage/Telegram/SMTP/AI are represented
-in the test suite and documented in the resilience runbook.
+M15 failure handling is covered by unit tests, `test/m15.e2e-spec.ts`
+(database read outage stale/503 mapping), and
+`test/provider-failure-drills.e2e-spec.ts` (payment create-session/refund
+throw/timeout, storage confirm/export, Telegram outbound, SMTP failed/dead-letter,
+AI throw/timeout); renewal stored-charge drills are unit-level. The reusable
+helper and recorded smoke output are documented in the resilience runbook.
 
 ---
 
@@ -135,7 +138,7 @@ follows (remaining honest deferrals are marked):
 | 9.8.3 No-code back office | Partial/Deferred | API complete (M12-M13); visual front-end editor remains separate front-end work |
 | 9.8.4 Blog/CMS scope | Resolved/Deferred | M7/M14 publishing API done; social sharing/comments/syndication out of scope; front-end UI separate |
 | 9.8.5 Payment/PCI claims | Resolved | Hosted checkout/Paystack, SAQ-A scope documented; owner KYC/live keys remain external |
-| 9.8.6 Performance/accessibility/reliability | Partial | M15 perf smoke/k6 budgets + failure drills + docs; deployed NFR/uptime/WCAG/front-end measurement remains deployment evidence |
+| 9.8.6 Performance/accessibility/reliability | Partial | M15 perf smoke (recorded local non-production 149-sample pass) / k6 budgets + provider-failure drills + docs; deployed NFR/uptime/WCAG/front-end measurement remains deployment evidence |
 | 9.8.7 Performance/accessibility/reliability (NFR checkboxes) | Partial | NFR evidence table added; unchecked items require front-end/deployment/owner evidence |
 | 9.9 Documentation/process drift | Resolved | CI OpenAPI gate, docs link check, secret scan, audit allowlist; summary v2 regenerated |
 | 9.10 High/medium/low drift items | Resolved or explicitly deferred | See remaining deferrals below; no unimplemented claim is billed as complete |
