@@ -143,6 +143,7 @@ Cache policy: public reads (clinic content, catalog, publishing) answer `Cache-C
 | `GET` | `/api/v1/services` | Public | Service catalog with baseline pricing |
 | `GET` | `/api/v1/services/:slug` | Public | Single service page |
 | `GET` | `/api/v1/staff` | Public | Staff profiles grid |
+| `GET` | `/api/v1/staff/:slug` | Public | Published staff profile by SEO slug |
 | `GET` | `/api/v1/documents` | Public | Downloadable care sheets, waivers, travel certificates |
 | `GET` | `/api/v1/documents/:id` | Public | Signed download link |
 

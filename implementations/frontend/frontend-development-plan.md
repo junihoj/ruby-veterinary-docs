@@ -1,7 +1,7 @@
 # ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** In progress — Phase 0 (Foundation) implemented
+> **Status:** In progress — Phase 0 (Foundation) and Phase 1 (Public site and auth) implemented
 > **Date:** 2026-12-22
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 

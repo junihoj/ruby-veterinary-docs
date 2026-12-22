@@ -6,7 +6,7 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Implemented (Phase 0 Foundation)
+> **Status:** Implemented (Phase 0 Foundation and Phase 1 Public Site and Auth)
 >
 > **Owner:** Frontend / Platform
 >
@@ -260,6 +260,28 @@ authentication or authorization decisions.
   and production build.
 - Playwright and axe dependencies are installed; the E2E suite and
   configuration arrive with Phase 1 against the real local API stack.
+
+---
+
+## 10.1 Phase 1 public content and forms
+
+- Public content features: `clinic-content` (clinic contact/hours, services,
+  team profiles by API slug, care documents) and `publishing` (articles,
+  categories, tags, newsletter). `care` owns appointment requests (used on the
+  contact page). `auth` owns all auth BFF routes and forms.
+- Server components call the Nest API directly via the cookie-free public
+  upstream helper with `revalidate: 60` at the data layer, while the shell
+  falls back to static env clinic details when the API is unavailable.
+- Public form submissions (newsletter subscribe, appointment requests) go
+  through same-origin BFF routes with CSRF and Zod validation. Appointment
+  requests generate an `Idempotency-Key` per form intent and forward only the
+  validated client IP.
+- Care document downloads go through `GET /api/documents/[id]/download` on the
+  BFF, which resolves the short-lived signed storage URL and redirects directly
+  to storage.
+- Team profiles use API-owned slugs (`GET /staff/{slug}`); articles preserve
+  API historical-slug redirects as canonical frontend redirects; JSON-LD is
+  emitted for clinic, team `Person` and article `BlogPosting` metadata.
 
 ---
 

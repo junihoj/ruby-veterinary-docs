@@ -73,10 +73,11 @@ SMTP_SECURE=false
 SMTP_USER=
 SMTP_PASS=
 EMAIL_FROM_ADDRESS=no-reply@ruby-veterinary.example.com
-APP_PUBLIC_URL=http://localhost:3000
+APP_PUBLIC_URL=http://localhost:3001
+API_PUBLIC_URL=http://localhost:3000
 NEWSLETTER_TOKEN_SECRET=dev-newsletter-token-secret-change-me
-NEWSLETTER_CONFIRM_REDIRECT_URL=http://localhost:3001/newsletter/confirmed
-NEWSLETTER_UNSUBSCRIBE_REDIRECT_URL=http://localhost:3001/newsletter/unsubscribed
+NEWSLETTER_CONFIRM_REDIRECT_URL=http://localhost:3001/newsletter/confirm
+NEWSLETTER_UNSUBSCRIBE_REDIRECT_URL=http://localhost:3001/newsletter/unsubscribe
 AUTH_TOKEN_SECRET=dev-auth-token-secret-change-me
 PASSWORD_RESET_TTL_MINUTES=30
 EMAIL_VERIFICATION_TTL_HOURS=24
@@ -112,11 +113,14 @@ below).
 3. Set `EMAIL_TRANSPORT=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
    `SMTP_USER`, and `SMTP_PASS` in the VPS environment (never in the repo).
 4. Set a verified `EMAIL_FROM_ADDRESS`; optionally set `EMAIL_REPLY_TO`.
-5. Set `APP_PUBLIC_URL` to the public API origin used in signed links.
+5. Set `APP_PUBLIC_URL` to the public frontend origin (account, reset,
+   verification and staff links) and `API_PUBLIC_URL` to the public API origin
+   (newsletter confirm/unsubscribe links).
 6. Generate a unique `NEWSLETTER_TOKEN_SECRET`; the development default is
    rejected at boot.
 7. Set `NEWSLETTER_CONFIRM_REDIRECT_URL` and
-   `NEWSLETTER_UNSUBSCRIBE_REDIRECT_URL` to public front-end pages.
+   `NEWSLETTER_UNSUBSCRIBE_REDIRECT_URL` to public front-end pages
+   (`/newsletter/confirm` and `/newsletter/unsubscribe`).
 8. Leave all DKIM values empty or set `EMAIL_DKIM_DOMAIN`,
    `EMAIL_DKIM_SELECTOR`, and `EMAIL_DKIM_PRIVATE_KEY` together.
 9. Start the API and check `GET /api/v1/health/ready`.
@@ -299,7 +303,7 @@ Metrics:
 | `degraded` readiness | DNS, firewall, provider credentials, sender verification |
 | Delivery stuck `sending` | Lease expires after `EMAIL_LEASE_SECONDS`; the 30s sweeper requeues it |
 | Delivery `dead` | Inspect `last_error`, fix cause, then admin retry; confirm `AlertRaised` exists |
-| Confirmation link always invalid | `NEWSLETTER_TOKEN_SECRET` changed after link issued, link expired, or `APP_PUBLIC_URL` points at the wrong host |
+| Confirmation link always invalid | `NEWSLETTER_TOKEN_SECRET` changed after link issued, link expired, or `API_PUBLIC_URL` points at the wrong host |
 | Confirm redirects but no welcome mail | Welcome is marketing; check suppression, then delivery list |
 | One-click unsubscribe does nothing | The POST must target the signed unsubscribe URL (token in query); inspect provider logs and suppression row |
 | Strict render error | Missing required context key; update the event/context/fixture, not the template with a fallback |

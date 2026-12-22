@@ -469,7 +469,7 @@ components:
         email:
           type: string
         displayName:
-          type: object
+          type: string
           nullable: true
         kind:
           type: string
@@ -560,10 +560,10 @@ components:
         weekday:
           type: number
         opensAt:
-          type: object
+          type: string
           nullable: true
         closesAt:
-          type: object
+          type: string
           nullable: true
         closed:
           type: boolean
@@ -578,10 +578,10 @@ components:
         date:
           type: string
         opensAt:
-          type: object
+          type: string
           nullable: true
         closesAt:
-          type: object
+          type: string
           nullable: true
         closed:
           type: boolean
@@ -600,15 +600,15 @@ components:
         endsOn:
           type: string
         opensAt:
-          type: object
+          type: string
           nullable: true
         closesAt:
-          type: object
+          type: string
           nullable: true
         closed:
           type: boolean
         label:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -624,10 +624,10 @@ components:
         date:
           type: string
         opensAt:
-          type: object
+          type: string
           nullable: true
         closesAt:
-          type: object
+          type: string
           nullable: true
         closed:
           type: boolean
@@ -652,7 +652,7 @@ components:
         endsOn:
           type: string
         label:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -698,15 +698,15 @@ components:
         line1:
           type: string
         line2:
-          type: object
+          type: string
           nullable: true
         city:
           type: string
         region:
-          type: object
+          type: string
           nullable: true
         postalCode:
-          type: object
+          type: string
           nullable: true
         country:
           type: string
@@ -740,13 +740,13 @@ components:
         emergencyPhone:
           type: string
         email:
-          type: object
+          type: string
           nullable: true
         whatsappDisplay:
-          type: object
+          type: string
           nullable: true
         mapUrl:
-          type: object
+          type: string
           nullable: true
         socialLinks:
           $ref: "#/components/schemas/SocialLinksResponse"
@@ -780,13 +780,13 @@ components:
         url:
           type: string
         widthPx:
-          type: object
+          type: number
           nullable: true
         heightPx:
-          type: object
+          type: number
           nullable: true
         altText:
-          type: object
+          type: string
           nullable: true
         decorative:
           type: boolean
@@ -813,10 +813,10 @@ components:
         summary:
           type: string
         baselinePrice:
-          type: object
+          type: string
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         category:
           type: string
@@ -845,10 +845,10 @@ components:
         summary:
           type: string
         baselinePrice:
-          type: object
+          type: string
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         category:
           type: string
@@ -857,7 +857,7 @@ components:
         image:
           $ref: "#/components/schemas/MediaImageResponse"
         descriptionMd:
-          type: object
+          type: string
           nullable: true
         requiresAppointment:
           type: boolean
@@ -877,6 +877,8 @@ components:
       properties:
         id:
           type: string
+        slug:
+          type: string
         displayName:
           type: string
         title:
@@ -890,10 +892,10 @@ components:
           items:
             type: string
         bioMd:
-          type: object
+          type: string
           nullable: true
         photoUrl:
-          type: object
+          type: string
           nullable: true
         photo:
           $ref: "#/components/schemas/MediaImageResponse"
@@ -903,6 +905,7 @@ components:
             type: string
       required:
         - id
+        - slug
         - displayName
         - title
         - credentials
@@ -920,10 +923,10 @@ components:
         slug:
           type: string
         description:
-          type: object
+          type: string
           nullable: true
         category:
-          type: object
+          type: string
           nullable: true
         mimeType:
           type: string
@@ -971,13 +974,13 @@ components:
         url:
           type: string
         widthPx:
-          type: object
+          type: number
           nullable: true
         heightPx:
-          type: object
+          type: number
           nullable: true
         altText:
-          type: object
+          type: string
           nullable: true
         decorative:
           type: boolean
@@ -1024,7 +1027,7 @@ components:
           type: object
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         externalUrl:
           type: object
@@ -1223,7 +1226,7 @@ components:
         name:
           type: string
         description:
-          type: object
+          type: string
           nullable: true
         position:
           type: number
@@ -1272,7 +1275,7 @@ components:
           type: object
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         externalUrl:
           type: object
@@ -1288,7 +1291,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/ProductMediaResponse"
         descriptionMd:
-          type: object
+          type: string
           nullable: true
         requiresPetClaim:
           type: boolean
@@ -2280,7 +2283,7 @@ components:
           type: object
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         variantCount:
           type: number
@@ -2396,7 +2399,7 @@ components:
           type: object
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         externalUrl:
           type: object
@@ -2412,7 +2415,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/ProductMediaResponse"
         descriptionMd:
-          type: object
+          type: string
           nullable: true
         requiresPetClaim:
           type: boolean
@@ -2446,7 +2449,7 @@ components:
         catalogStatus:
           type: string
         publishedAt:
-          type: object
+          type: string
           nullable: true
         archivedAt:
           type: object
@@ -2587,7 +2590,7 @@ components:
           items:
             $ref: "#/components/schemas/ProductCategoryTreeNodeResponse"
         description:
-          type: object
+          type: string
           nullable: true
         parentId:
           type: object
@@ -3466,7 +3469,7 @@ components:
         rule:
           type: string
         excerpt:
-          type: object
+          type: string
           nullable: true
         severity:
           type: string
@@ -3590,13 +3593,13 @@ components:
         title:
           type: string
         excerpt:
-          type: object
+          type: string
           nullable: true
         coverObjectKey:
-          type: object
+          type: string
           nullable: true
         coverUrl:
-          type: object
+          type: string
           nullable: true
         status:
           type: string
@@ -3609,7 +3612,7 @@ components:
         author:
           $ref: "#/components/schemas/ArticleAuthorResponse"
         publishedAt:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -3631,13 +3634,13 @@ components:
       type: object
       properties:
         metaTitle:
-          type: object
+          type: string
           nullable: true
         metaDescription:
-          type: object
+          type: string
           nullable: true
         canonicalPath:
-          type: object
+          type: string
           nullable: true
         noIndex:
           type: boolean
@@ -3654,19 +3657,19 @@ components:
         role:
           type: string
         url:
-          type: object
+          type: string
           nullable: true
         widthPx:
-          type: object
+          type: number
           nullable: true
         heightPx:
-          type: object
+          type: number
           nullable: true
         altText:
-          type: object
+          type: string
           nullable: true
         caption:
-          type: object
+          type: string
           nullable: true
         decorative:
           type: boolean
@@ -3700,13 +3703,13 @@ components:
         title:
           type: string
         excerpt:
-          type: object
+          type: string
           nullable: true
         coverObjectKey:
-          type: object
+          type: string
           nullable: true
         coverUrl:
-          type: object
+          type: string
           nullable: true
         status:
           type: string
@@ -3719,7 +3722,7 @@ components:
         author:
           $ref: "#/components/schemas/ArticleAuthorResponse"
         publishedAt:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -3795,7 +3798,7 @@ components:
         limit:
           type: number
         cursor:
-          type: object
+          type: string
           nullable: true
         hasMore:
           type: boolean
@@ -3845,7 +3848,7 @@ components:
         slug:
           type: string
         description:
-          type: object
+          type: string
           nullable: true
         sortOrder:
           type: number
@@ -4416,13 +4419,13 @@ components:
         summary:
           type: string
         descriptionMd:
-          type: object
+          type: string
           nullable: true
         baselinePrice:
-          type: object
+          type: string
           nullable: true
         currency:
-          type: object
+          type: string
           nullable: true
         category:
           type: string
@@ -4459,6 +4462,8 @@ components:
           type: string
         userId:
           type: string
+        slug:
+          type: string
         displayName:
           type: string
         title:
@@ -4472,7 +4477,7 @@ components:
           items:
             type: string
         bioMd:
-          type: object
+          type: string
           nullable: true
         specialisms:
           type: array
@@ -4490,6 +4495,7 @@ components:
       required:
         - id
         - userId
+        - slug
         - displayName
         - title
         - credentials
@@ -4509,15 +4515,15 @@ components:
         endsOn:
           type: string
         opensAt:
-          type: object
+          type: string
           nullable: true
         closesAt:
-          type: object
+          type: string
           nullable: true
         closed:
           type: boolean
         label:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -4556,13 +4562,13 @@ components:
         emergencyPhone:
           type: string
         email:
-          type: object
+          type: string
           nullable: true
         whatsappDisplay:
-          type: object
+          type: string
           nullable: true
         mapUrl:
-          type: object
+          type: string
           nullable: true
         socialLinks:
           $ref: "#/components/schemas/SocialLinksResponse"
@@ -4606,10 +4612,10 @@ components:
         slug:
           type: string
         description:
-          type: object
+          type: string
           nullable: true
         category:
-          type: object
+          type: string
           nullable: true
         mimeType:
           type: string
@@ -4655,7 +4661,7 @@ components:
         email:
           type: string
         displayName:
-          type: object
+          type: string
           nullable: true
         phone:
           type: object

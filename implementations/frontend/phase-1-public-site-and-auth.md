@@ -6,7 +6,7 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Planned — ready for implementation
+> **Status:** Implemented
 >
 > **Owner:** Frontend / Platform
 >
@@ -526,3 +526,78 @@ Extend root `.github/workflows/ci.yml` with a frontend E2E job:
 - No deep imports, feature cycles, shared→feature imports, or client→server
   imports.
 - Docs updated and committed; README explains local frontend/API/E2E setup.
+
+---
+
+## 9. Implementation summary (2026-12-22)
+
+### Delivered
+
+- **API team slugs (Option C):** added `content.staff_profiles.slug` with a
+  backfill migration and collision suffixing, slug generation/validation and
+  published-slug lock in admin flows, `slug` on public/admin responses, and
+  public `GET /api/v1/staff/{slug}` (`getStaffProfile`). Seed profiles include
+  `dr-ada-lovelace` and `james-turing`.
+- **Contract correctness:** fixed OpenAPI nullable primitive types in
+  `response-models.ts` (previously emitted as untyped `object`), regenerated
+  the canonical docs spec/domain YAML, and synced the frontend vendored spec and
+  generated TypeScript types.
+- **API configuration alignment:** `APP_PUBLIC_URL` now defaults to the
+  frontend origin (`http://localhost:3001`), new `API_PUBLIC_URL` defaults to
+  the API origin (`http://localhost:3000`) for newsletter confirm/unsubscribe
+  links, and newsletter redirects target `/newsletter/confirm` and
+  `/newsletter/unsubscribe`. `.env.example`, email runbook and API spec table
+  updated.
+- **Frontend shared layer:** public cached upstream helper (`revalidate: 60`,
+  cookie-free, redirect-aware for article slug history), safe markdown renderer
+  (`react-markdown` + `remark-gfm`, raw HTML disabled), JSON-LD component,
+  formatting helpers, shell clinic data fallback from `/clinic/contact` and
+  `/clinic/hours`, and dev server on port 3001.
+- **`clinic-content` feature:** homepage, `/services`, `/services/[slug]`,
+  `/team`, `/team/[slug]` (API slug detail + `Person` JSON-LD), `/contact`
+  (authoritative contact/hours, care document downloads via BFF 302), `/privacy`
+  draft copy for owner/legal review, service/staff/hours/contact/document
+  components, route loading and error boundaries.
+- **`care` feature:** real appointment request form on `/contact` with
+  contact/pet/reason/urgency/preferred-window/consent fields, RHF + Zod,
+  `Idempotency-Key` per form intent, `POST /api/appointment-requests` BFF route
+  with CSRF, optional session bearer and client-IP forwarding, success state
+  with request reference and phone fallback.
+- **`publishing` feature:** `/blog`, `/blog/[slug]` (article markdown, SEO
+  metadata, `BlogPosting` JSON-LD, canonical redirect handling),
+  `/blog/category/[slug]`, `/blog/tag/[slug]`, `/newsletter`,
+  `/newsletter/confirm`, `/newsletter/unsubscribe`, reusable `NewsletterForm`
+  in footer/blog/article/newsletter page, `POST /api/newsletter/subscribe` BFF
+  route with neutral success copy and rate-limit handling.
+- **`auth` feature:** register/forgot-password/reset-password/verify-email/
+  resend-verification/staff-login BFF routes and pages, staff-only login
+  enforcement, safe post-login redirect resolution, session `emailVerified`
+  update on verification, unverified-email banner/resend action, static auth
+  pages with Suspense client islands.
+- **Tests and CI:** added auth Phase 1 handler/schema tests, session flag test,
+  care/publishing/clinic-content loader/handler tests, formatting tests, and
+  component tests for public cards/NewsletterForm. Added Playwright config and
+  12 E2E/axe tests plus a root CI `frontend-e2e` job (compose dependency stack,
+  migrations/seed, API, Playwright Chromium, axe smoke).
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `pnpm lint` (frontend) | Pass |
+| `pnpm boundaries` (frontend) | Pass — 173 modules, 415 dependencies, no violations |
+| `pnpm contract:check` (frontend) | Pass |
+| `pnpm typecheck` (frontend) | Pass |
+| `pnpm test` (frontend) | Pass — 20 files, 139 tests |
+| `pnpm build` (frontend, without `.env.local`) | Pass — 31 routes; public/auth pages static/ISR, account/staff and dynamic detail routes dynamic |
+| `pnpm exec playwright test --list` | Pass — 12 tests listed |
+| Playwright emergency clarity + axe smoke (local, API stack unavailable) | Pass — 1 emergency + 7 axe checks passed against static/degraded pages |
+| `pnpm test -- --runInBand` (API) | Pass — 53 suites, 315 tests, 35 snapshots |
+| `pnpm exec tsc --noEmit` (API) | Pass |
+| `pnpm exec eslint` on changed API files | Pass |
+| `pnpm openapi:sync` / `openapi:check` (API) | Pass |
+
+The API-backed Playwright flows were not executed locally because the
+Docker/PostgreSQL local stack was not running in this environment; the
+full-stack CI job runs the complete E2E suite against the real API stack.
+API e2e tests were likewise not run locally.
