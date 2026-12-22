@@ -1,7 +1,7 @@
 # ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** Planned — not yet implemented
+> **Status:** In progress — Phase 0 (Foundation) implemented
 > **Date:** 2026-12-22
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
@@ -286,6 +286,9 @@ Before Phase 1 auth ships, the API needs:
 ## 10. Phases
 
 ### Phase 0 — Foundation
+
+> Implemented. See [Phase 0 — Foundation Implementation Summary](./phase-0-foundation.md)
+> and [Frontend Architecture](./frontend-architecture.md).
 
 - Install dependencies; validate env with Zod.
 - Design tokens, fonts, Tailwind v4 theme, shadcn init and base primitives.

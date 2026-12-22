@@ -1,0 +1,272 @@
+# ruby-veterinary Frontend Architecture
+
+> **ruby-veterinary Documentation**
+>
+> **Document:** Frontend Architecture
+>
+> **Version:** 1.0.0
+>
+> **Status:** Implemented (Phase 0 Foundation)
+>
+> **Owner:** Frontend / Platform
+>
+> **Classification:** Architecture
+>
+> **Last updated:** 2026-12-22
+
+---
+
+## 1. Purpose and scope
+
+This document describes the architecture of `ruby-veterinary-web-frontend` as
+established by Phase 0 (Foundation) of the
+[Frontend Development Plan](./frontend-development-plan.md). It covers the
+runtime topology, feature boundaries, BFF pipeline, session model, security
+headers, configuration, and verification gates that later phases build on.
+
+The stack is Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4,
+shadcn/ui, TanStack Query, TanStack Table, Zod, and React Hook Form.
+
+---
+
+## 2. Runtime topology
+
+```text
+Browser
+  ├─ HTML/RSC + static assets ──────────────► Next.js app (ruby-veterinary-web-frontend)
+  ├─ JSON calls to same-origin /api/... ────► Next.js route handlers (BFF)
+  │                                              └─ server-to-server TLS ─► Nest API
+  ├─ presigned upload/download ─────────────► S3-compatible storage
+  ├─ public media ──────────────────────────► storage / media origins
+  └─ chat Socket.IO ────────────────────────► Nest API (existing rv_chat_session cookie)
+```
+
+- The browser never receives Nest API access or refresh tokens.
+- All JSON API traffic goes through Next.js route handlers. There are no Server
+  Actions and no feature `actions/` folders.
+- Direct browser egress is limited to presigned uploads/downloads, public
+  media, and the chat Socket.IO connection.
+- The Nest API remains the authorization authority. Cached roles and
+  permissions in the BFF session drive navigation and route guards only; every
+  BFF handler and upstream call still authorizes on its own.
+
+---
+
+## 3. Repository structure and boundaries
+
+```text
+contracts/openapi.json                 # vendored canonical API spec
+src/
+  app/
+    layout.tsx                         # html, fonts, globals, providers only
+    global-error.tsx                   # replaces root layout; static emergency phone
+    not-found.tsx
+    proxy.ts                           # two-tier CSP + security headers; no auth logic
+    api/                               # thin re-exports of feature BFF handlers
+    (site)/ (auth)/ (account)/ (staff)/# route groups and shells
+    _components/                       # owner/auth/staff shells
+  features/
+    auth/
+      api/{schemas,client}.ts          # isomorphic Zod + browser caller
+      api/server/*                     # server-only upstream, handler, page guards
+      hooks/ components/ types/
+      index.ts                         # client-safe public API
+      server.ts                        # server-only public API ("server-only")
+  shared/
+    api/                               # browser client, errors, query client, BFF core
+    components/ui/                     # shadcn primitives
+    components/clinic/                 # EmergencyCallBar, ClinicHoursChip, StatePanel
+    config/ lib/ providers/ utils/
+  types/api/openapi.d.ts               # generated and committed
+  types/env.d.ts
+```
+
+### Boundary rules
+
+Enforced by `dependency-cruiser` (`pnpm boundaries`) and ESLint:
+
+- Features are imported only through `index.ts` (client-safe) or `server.ts`
+  (server-only). Deep imports are rejected.
+- Client-safe feature modules must not import server-only modules.
+- `shared/` never imports `features/`; features never import `src/app/`.
+- Circular dependencies, including feature-level cycles, are errors.
+- `src/app/api/**/route.ts` re-exports feature server entries only.
+- Shared client-safe modules must not import server-only modules.
+
+`server-only` is used on server entries and BFF core modules so accidental
+client imports fail at build time.
+
+---
+
+## 4. BFF request pipeline
+
+`createBffHandler` in `src/shared/api/server/bff-handler.ts` wraps every BFF
+route handler with a single pipeline:
+
+1. Resolve or generate the request ID (`X-Request-Id`).
+2. Validate CSRF for unsafe methods (`Origin` / `Sec-Fetch-Site` against the
+   configured allowlist; `SameSite=Lax` cookie).
+3. Parse and validate the JSON body with the route's Zod schema.
+4. Resolve the opaque session cookie and load/refresh the session record.
+5. Enforce the configured guard (`public`, `optional`, `session`, `client`,
+   `staff` with optional permission).
+6. Run the feature handler.
+7. Return a `Cache-Control: no-store` response with `X-Request-Id`.
+
+### Envelopes
+
+Success:
+
+```json
+{ "data": {}, "meta": { "requestId": "..." } }
+```
+
+Error:
+
+```json
+{
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Human-readable message",
+    "details": [],
+    "requestId": "..."
+  }
+}
+```
+
+- `AppError` is the single error shape across BFF and client. Callers branch on
+  `code`, never `message`.
+- `401` responses clear the session cookie.
+- `Retry-After` is propagated on throttled/retryable errors.
+- Upstream Nest envelopes are unwrapped by `upstreamRequest`; upstream errors
+  are mapped into the same `AppError` shape.
+- The upstream client forwards only the validated client IP as a single
+  `X-Forwarded-For` value and propagates `X-Request-Id`.
+
+### Client IP and CSRF
+
+- `resolveClientIp` accepts only the right-most validated entry of the
+  configured trusted-proxy header (`TRUSTED_CLIENT_IP_HEADER`, default
+  `x-forwarded-for`). Browser-supplied left-most entries are ignored.
+- `validateCsrf` rejects unsafe methods when neither `Origin` nor
+  `Sec-Fetch-Site` is present, when `Origin` is not in the allowlist, or when
+  `Sec-Fetch-Site: cross-site` is sent.
+
+---
+
+## 5. Session model
+
+- Cookie: `__Host-rv_session` in production, `rv_session` in development.
+  Attributes: `HttpOnly; Secure` (production); `SameSite=Lax; Path=/`.
+- Session ID: 256-bit opaque random value. Redis keys use the SHA-256 hash of
+  the session ID (`<prefix><sha256>`), never the raw cookie value.
+- Store: `RedisSessionStore` in production (`SESSION_REDIS_URL` required);
+  `MemorySessionStore` for development and tests only.
+- Record: safe user profile, roles, permissions, access/refresh expiry
+  timestamps, and AES-256-GCM sealed access/refresh tokens. The encryption key
+  comes from `SESSION_ENCRYPTION_KEY` (required in production).
+- TTL: 30 days by default (`SESSION_TTL_SECONDS`), refreshed on token rotation.
+- Refresh: when the access token expires within 60 seconds (or on explicit
+  `/api/auth/refresh`), the service acquires a per-session Redis lock
+  (`SET NX PX`) and the winner calls Nest `/auth/refresh` and rewrites the
+  record. Waiters poll briefly and re-read the updated record.
+  - Lock timeout returns retryable `503 SESSION_REFRESH_BUSY`.
+  - Invalid refresh (`401`/`403` from Nest) deletes the record and returns
+    `401 SESSION_EXPIRED`.
+  - Transient upstream outages retain the record and return a retryable error.
+- Logout: best-effort Nest logout, delete the Redis record, clear the cookie.
+- Auth BFF routes: `/api/auth/login`, `/api/auth/logout`, `/api/auth/session`,
+  `/api/auth/refresh`. `/api/auth/session` returns
+  `{ authenticated: false, user: null }` rather than `401` so public pages stay
+  static.
+
+---
+
+## 6. Route groups, shells, and rendering
+
+- `(site)`: owner-facing public shell with static emergency header, clinic
+  hours, account menu client island, and the existing legacy `ChatMount`.
+- `(auth)`: minimal auth shell with emergency contact information.
+- `(account)`: owner shell with session guard.
+- `(staff)`: staff login outside the protected group; protected staff shell
+  with staff guard and permission-aware navigation.
+- Root layout contains only `<html>`, fonts, global CSS, and providers. It never
+  reads cookies, so public pages remain static/ISR (`revalidate: 60`).
+- Authenticated pages are dynamic and guarded server-side; layout guards are
+  for chrome only.
+
+---
+
+## 7. CSP and security headers
+
+`src/proxy.ts` applies two CSP tiers and security headers. It makes no
+authentication or authorization decisions.
+
+- Static public routes: strict source allowlists with
+  `script-src 'self' 'unsafe-inline'` so pre-rendered documents work without a
+  per-request nonce.
+- Dynamic authenticated routes (`/account/**`, `/cart/**`, `/checkout/**`,
+  `/orders/**`, `/staff/**` except `/staff/login`): per-request nonce +
+  `'strict-dynamic'`, forwarded via request headers so Next.js stamps framework
+  scripts.
+- `connect-src`, `img-src`, and `media-src` allow only configured API,
+  websocket, storage, and media origins.
+- Additional headers: `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`,
+  `Permissions-Policy`, and HSTS in production.
+
+---
+
+## 8. Configuration
+
+- Public browser-visible config is validated by `getPublicEnv()` and uses only
+  `NEXT_PUBLIC_*` values. No API secrets or tokens are exposed this way.
+- Server-only config is validated lazily by `getServerEnv()` so `next build`
+  succeeds without secrets. Production requires `SESSION_ENCRYPTION_KEY` and
+  `SESSION_REDIS_URL`.
+- `.env.example` documents public config, internal API URL, app origin, Redis,
+  session encryption key, session timing, upstream timeout, trusted client IP
+  header, and CSP allowlist origins.
+- The BFF forwards the validated client IP to the Nest API. The API must run
+  with `TRUST_PROXY=true` behind the BFF so Express trusts exactly one proxy hop
+  and derives `req.ip` from the right-most `X-Forwarded-For` entry.
+
+---
+
+## 9. API contract and types
+
+- `contracts/openapi.json` is the vendored canonical API spec.
+- `src/types/api/openapi.d.ts` is generated with `openapi-typescript` and
+  committed.
+- `pnpm contract:sync` refreshes the vendored spec and generated types.
+- `pnpm contract:check` fails if generated types drift from the vendored spec.
+- CI also fails if the vendored spec drifts from
+  `ruby-veterinary-docs/openapi/openapi.json`.
+- Zod is used at BFF and form boundaries only; OpenAPI types describe the
+  upstream contract.
+
+---
+
+## 10. Testing and CI
+
+- Vitest + React Testing Library + MSW v3 cover session crypto/store/service,
+  CSRF, errors, guards, request ID, client IP, safe redirect, clinic hours,
+  CSP/security, auth schemas, `apiFetch`, auth BFF handlers, and clinic
+  components.
+- `pnpm lint`, `pnpm boundaries`, `pnpm contract:check`, `pnpm typecheck`,
+  `pnpm test`, and `pnpm build` are the Phase 0 gates.
+- Root CI (`.github/workflows/ci.yml`) runs a `frontend` job with install,
+  vendored-spec drift check, lint, boundaries, contract check, typecheck, tests,
+  and production build.
+- Playwright and axe dependencies are installed; the E2E suite and
+  configuration arrive with Phase 1 against the real local API stack.
+
+---
+
+## 11. Legacy chat and deferred work
+
+- The legacy chat implementation (`src/components/chat/*`, `src/lib/chat/*`)
+  is preserved and mounted in the owner shell without protocol or cookie
+  changes. It moves into `features/chat` in Phase 7.
+- WhatsApp adapter work remains out of scope; shared inbox and triage screens
+  are channel-agnostic.
