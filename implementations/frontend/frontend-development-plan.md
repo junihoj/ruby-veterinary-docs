@@ -305,6 +305,8 @@ Before Phase 1 auth ships, the API needs:
 
 ### Phase 1 — Public site and auth
 
+> Detailed plan: [Phase 1 — Public Site and Auth Implementation Plan](./phase-1-public-site-and-auth.md).
+
 - Homepage, services, team, contact, blog index/detail/category/tag, newsletter subscribe/confirm/unsubscribe, privacy, 404/error/loading states.
 - Login, register, forgot/reset password, verify email, staff login form.
 - Email verification gate messaging and retry flows.
