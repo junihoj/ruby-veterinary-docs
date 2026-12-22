@@ -6,7 +6,7 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Implemented (Phase 0 Foundation and Phase 1 Public Site and Auth)
+> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, and Phase 2 Account)
 >
 > **Owner:** Frontend / Platform
 >
@@ -104,14 +104,15 @@ client imports fail at build time.
 route handler with a single pipeline:
 
 1. Resolve or generate the request ID (`X-Request-Id`).
-2. Validate CSRF for unsafe methods (`Origin` / `Sec-Fetch-Site` against the
+2. Resolve dynamic route params.
+3. Validate CSRF for unsafe methods (`Origin` / `Sec-Fetch-Site` against the
    configured allowlist; `SameSite=Lax` cookie).
-3. Parse and validate the JSON body with the route's Zod schema.
-4. Resolve the opaque session cookie and load/refresh the session record.
-5. Enforce the configured guard (`public`, `optional`, `session`, `client`,
+4. Parse and validate the JSON body with the route's Zod schema.
+5. Resolve the opaque session cookie and load/refresh the session record.
+6. Enforce the configured guard (`public`, `optional`, `session`, `client`,
    `staff` with optional permission).
-6. Run the feature handler.
-7. Return a `Cache-Control: no-store` response with `X-Request-Id`.
+7. Run the feature handler.
+8. Return a `Cache-Control: no-store` response with `X-Request-Id`.
 
 ### Envelopes
 
@@ -136,7 +137,8 @@ Error:
 
 - `AppError` is the single error shape across BFF and client. Callers branch on
   `code`, never `message`.
-- `401` responses clear the session cookie.
+- `401` responses clear the session cookie. Protected BFF handlers normalise
+  upstream 401s to `401 SESSION_EXPIRED` and delete the local session record.
 - `Retry-After` is propagated on throttled/retryable errors.
 - Upstream Nest envelopes are unwrapped by `upstreamRequest`; upstream errors
   are mapped into the same `AppError` shape.
@@ -179,6 +181,12 @@ Error:
   `/api/auth/refresh`. `/api/auth/session` returns
   `{ authenticated: false, user: null }` rather than `401` so public pages stay
   static.
+- Stale/revoked sessions: server page guards distinguish a missing cookie from
+  an invalid session and redirect to login with `reason=session-expired`.
+  Server-rendered loaders that receive an API 401 remove the local session and
+  redirect with the same reason. Client `apiFetch` calls dispatch a single
+  session-expired event; `SessionExpiryRedirect` clears non-auth queries and
+  redirects to login preserving the current path as a validated `returnTo`.
 
 ---
 
@@ -187,7 +195,10 @@ Error:
 - `(site)`: owner-facing public shell with static emergency header, clinic
   hours, account menu client island, and the existing legacy `ChatMount`.
 - `(auth)`: minimal auth shell with emergency contact information.
-- `(account)`: owner shell with session guard.
+- `(account)`: owner shell with responsive account navigation only; each
+  account/orders page calls `requireClientPage` with its exact path so
+  `returnTo` survives login redirects. Public
+  `/account/deletion-requested` lives under `(site)` outside the guarded layout.
 - `(staff)`: staff login outside the protected group; protected staff shell
   with staff guard and permission-aware navigation.
 - Root layout contains only `<html>`, fonts, global CSS, and providers. It never
@@ -258,8 +269,8 @@ authentication or authorization decisions.
 - Root CI (`.github/workflows/ci.yml`) runs a `frontend` job with install,
   vendored-spec drift check, lint, boundaries, contract check, typecheck, tests,
   and production build.
-- Playwright and axe dependencies are installed; the E2E suite and
-  configuration arrive with Phase 1 against the real local API stack.
+- Playwright and axe cover the public/auth flow (Phase 1) and the account area
+  (Phase 2) against the real local API stack in the root `frontend-e2e` CI job.
 
 ---
 
@@ -282,6 +293,27 @@ authentication or authorization decisions.
 - Team profiles use API-owned slugs (`GET /staff/{slug}`); articles preserve
   API historical-slug redirects as canonical frontend redirects; JSON-LD is
   emitted for clinic, team `Person` and article `BlogPosting` metadata.
+
+---
+
+## 10.2 Phase 2 account
+
+- `account` owns the account dashboard, read-only pets, subscriptions, security
+  panels, account navigation and its BFF routes (`/api/account/data-export`,
+  `/api/account/deletion-request`, `/api/account/subscriptions/[id]`).
+  `orders` owns the Phase 2 read-only `/orders` history entry point and status
+  badges; detailed orders, downloads and signed URLs remain Phase 3.
+- Unsupported features are not faked: pets are read-only from `GET /pets`,
+  subscriptions support only pause/resume/cancel via
+  `PATCH /subscriptions/{id}` (raw UUID `petId` is normalised against
+  `pet_<uuid>` pet ids), and name/phone changes route to the clinic because no
+  profile-update endpoint exists.
+- Dashboard cards derive only from loaded API responses and degrade per section
+  to an unavailable state; no counts or activity are fabricated.
+- Account deletion uses an acknowledgement confirmation dialog, the BFF deletes
+  the local session and clears the cookie, and the client redirects to public
+  `/account/deletion-requested`.
+- See [Phase 2 — Account Implementation Plan](./phase-2-account.md).
 
 ---
 

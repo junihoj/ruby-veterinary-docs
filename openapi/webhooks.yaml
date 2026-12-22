@@ -991,16 +991,16 @@ components:
         purchasable:
           type: boolean
         fromPrice:
-          type: object
+          type: string
           nullable: true
         currency:
           type: string
           nullable: true
         externalUrl:
-          type: object
+          type: string
           nullable: true
         buttonText:
-          type: object
+          type: string
           nullable: true
         category:
           $ref: "#/components/schemas/ProductCategoryRefResponse"
@@ -1073,7 +1073,7 @@ components:
         price:
           type: string
         compareAtPrice:
-          type: object
+          type: string
           nullable: true
         currency:
           type: string
@@ -1086,7 +1086,7 @@ components:
         active:
           type: boolean
         weightGrams:
-          type: object
+          type: number
           nullable: true
         optionValues:
           type: array
@@ -1147,7 +1147,7 @@ components:
         summary:
           type: string
         fromPrice:
-          type: object
+          type: string
           nullable: true
         sortOrder:
           type: number
@@ -1170,12 +1170,12 @@ components:
         slug:
           type: string
         variantId:
-          type: object
+          type: string
           nullable: true
         quantity:
           type: number
         priceOverride:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -1239,16 +1239,16 @@ components:
         purchasable:
           type: boolean
         fromPrice:
-          type: object
+          type: string
           nullable: true
         currency:
           type: string
           nullable: true
         externalUrl:
-          type: object
+          type: string
           nullable: true
         buttonText:
-          type: object
+          type: string
           nullable: true
         category:
           $ref: "#/components/schemas/ProductCategoryRefResponse"
@@ -1263,7 +1263,7 @@ components:
         requiresPetClaim:
           type: boolean
         pricingMode:
-          type: object
+          type: string
           nullable: true
         published:
           type: boolean
@@ -1338,14 +1338,14 @@ components:
         productId:
           type: string
         variantId:
-          type: object
+          type: string
           nullable: true
         name:
           type: string
         slug:
           type: string
         variantName:
-          type: object
+          type: string
           nullable: true
         productType:
           type: string
@@ -1360,7 +1360,7 @@ components:
         currency:
           type: string
         petId:
-          type: object
+          type: string
           nullable: true
         addedAt:
           type: string
@@ -1388,7 +1388,7 @@ components:
       type: object
       properties:
         id:
-          type: object
+          type: string
           nullable: true
         status:
           type: string
@@ -1413,7 +1413,7 @@ components:
       type: object
       properties:
         variantId:
-          type: object
+          type: string
           nullable: true
         quantity:
           type: number
@@ -1504,7 +1504,7 @@ components:
         productId:
           type: string
         variantId:
-          type: object
+          type: string
           nullable: true
         name:
           type: string
@@ -1515,7 +1515,7 @@ components:
         lineTotal:
           type: string
         petId:
-          type: object
+          type: string
           nullable: true
         components:
           type: array
@@ -1541,39 +1541,39 @@ components:
         status:
           type: string
         carrier:
-          type: object
+          type: string
           nullable: true
         trackingNumber:
-          type: object
+          type: string
           nullable: true
         trackingUrl:
-          type: object
+          type: string
           nullable: true
         pickupCode:
-          type: object
+          type: string
           nullable: true
         collectedBy:
-          type: object
+          type: string
           nullable: true
         pickupVerified:
           type: boolean
         estimatedReadyAt:
-          type: object
+          type: string
           nullable: true
         packedAt:
-          type: object
+          type: string
           nullable: true
         shippedAt:
-          type: object
+          type: string
           nullable: true
         readyAt:
-          type: object
+          type: string
           nullable: true
         pickedUpAt:
-          type: object
+          type: string
           nullable: true
         completedAt:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -1605,21 +1605,21 @@ components:
         currency:
           type: string
         gatewayPaymentRef:
-          type: object
+          type: string
           nullable: true
         checkoutUrl:
-          type: object
+          type: string
           nullable: true
         refundedAmount:
           type: string
         failureCode:
-          type: object
+          type: string
           nullable: true
         failureReason:
-          type: object
+          type: string
           nullable: true
         capturedAt:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -1643,10 +1643,10 @@ components:
         downloadsUsed:
           type: number
         maxDownloads:
-          type: object
+          type: number
           nullable: true
         expiresAt:
-          type: object
+          type: string
           nullable: true
         revoked:
           type: boolean
@@ -1682,15 +1682,15 @@ components:
           allOf:
             - $ref: "#/components/schemas/ShippingAddressResponse"
         prescriptionStatus:
-          type: object
+          type: string
           nullable: true
         paymentUrl:
-          type: object
+          type: string
           nullable: true
         hasRxLines:
           type: boolean
         reservationExpiresAt:
-          type: object
+          type: string
           nullable: true
         refundedTotal:
           type: string
@@ -1748,13 +1748,13 @@ components:
         downloadsUsed:
           type: number
         maxDownloads:
-          type: object
+          type: number
           nullable: true
         remainingDownloads:
-          type: object
+          type: number
           nullable: true
         expiresAt:
-          type: object
+          type: string
           nullable: true
         revoked:
           type: boolean
@@ -1798,7 +1798,7 @@ components:
         variantName:
           type: string
         petId:
-          type: object
+          type: string
           nullable: true
         frequency:
           type: string
@@ -1807,26 +1807,26 @@ components:
         nextOrderAt:
           type: string
         cancelReason:
-          type: object
+          type: string
           nullable: true
         hasAuthorization:
           type: boolean
         renewalAttempts:
           type: number
         nextRetryAt:
-          type: object
+          type: string
           nullable: true
         lastFailureReason:
-          type: object
+          type: string
           nullable: true
         activatedAt:
-          type: object
+          type: string
           nullable: true
         pausedAt:
-          type: object
+          type: string
           nullable: true
         cancelledAt:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -1910,10 +1910,10 @@ components:
         fulfilmentMethod:
           type: string
         paymentStatus:
-          type: object
+          type: string
           nullable: true
         fulfilmentStatus:
-          type: object
+          type: string
           nullable: true
         hasRxLines:
           type: boolean
@@ -1955,17 +1955,17 @@ components:
         status:
           type: string
         providerRef:
-          type: object
+          type: string
           nullable: true
         failureReason:
-          type: object
+          type: string
           nullable: true
         requestedBy:
           type: string
         createdAt:
           type: string
         processedAt:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -1992,7 +1992,7 @@ components:
         toStatus:
           type: string
         actorUserId:
-          type: object
+          type: string
           nullable: true
         metadata:
           type: object
@@ -2025,10 +2025,10 @@ components:
         fulfilmentMethod:
           type: string
         paymentStatus:
-          type: object
+          type: string
           nullable: true
         fulfilmentStatus:
-          type: object
+          type: string
           nullable: true
         hasRxLines:
           type: boolean
@@ -2050,19 +2050,19 @@ components:
           allOf:
             - $ref: "#/components/schemas/ShippingAddressResponse"
         prescriptionStatus:
-          type: object
+          type: string
           nullable: true
         reservationExpiresAt:
-          type: object
+          type: string
           nullable: true
         paidAt:
-          type: object
+          type: string
           nullable: true
         cancelledAt:
-          type: object
+          type: string
           nullable: true
         cancelReason:
-          type: object
+          type: string
           nullable: true
         items:
           type: array
@@ -2156,13 +2156,13 @@ components:
         status:
           type: string
         trackingNumber:
-          type: object
+          type: string
           nullable: true
         trackingUrl:
-          type: object
+          type: string
           nullable: true
         collectedBy:
-          type: object
+          type: string
           nullable: true
         pickupVerified:
           type: boolean
@@ -2198,13 +2198,13 @@ components:
         status:
           type: string
         trackingNumber:
-          type: object
+          type: string
           nullable: true
         trackingUrl:
-          type: object
+          type: string
           nullable: true
         collectedBy:
-          type: object
+          type: string
           nullable: true
         pickupVerified:
           type: boolean
@@ -2247,7 +2247,7 @@ components:
         category:
           $ref: "#/components/schemas/ProductCategoryRefResponse"
         fromPrice:
-          type: object
+          type: string
           nullable: true
         currency:
           type: string
@@ -2363,16 +2363,16 @@ components:
         purchasable:
           type: boolean
         fromPrice:
-          type: object
+          type: string
           nullable: true
         currency:
           type: string
           nullable: true
         externalUrl:
-          type: object
+          type: string
           nullable: true
         buttonText:
-          type: object
+          type: string
           nullable: true
         category:
           $ref: "#/components/schemas/ProductCategoryRefResponse"
@@ -2387,7 +2387,7 @@ components:
         requiresPetClaim:
           type: boolean
         pricingMode:
-          type: object
+          type: string
           nullable: true
         published:
           type: boolean
@@ -2419,10 +2419,10 @@ components:
           type: string
           nullable: true
         archivedAt:
-          type: object
+          type: string
           nullable: true
         reviewRequestedAt:
-          type: object
+          type: string
           nullable: true
         downloadFiles:
           type: array
@@ -2489,10 +2489,10 @@ components:
         reasonCode:
           type: string
         note:
-          type: object
+          type: string
           nullable: true
         actorUserId:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -2560,7 +2560,7 @@ components:
           type: string
           nullable: true
         parentId:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -2656,7 +2656,7 @@ components:
       type: object
       properties:
         uploadId:
-          type: object
+          type: string
           nullable: true
         objectKey:
           type: string
@@ -2693,7 +2693,7 @@ components:
         id:
           type: string
         userId:
-          type: object
+          type: string
           nullable: true
         contactName:
           type: string
@@ -2737,7 +2737,7 @@ components:
         id:
           type: string
         userId:
-          type: object
+          type: string
           nullable: true
         contactName:
           type: string
@@ -2823,10 +2823,10 @@ components:
         id:
           type: string
         appointmentRequestId:
-          type: object
+          type: string
           nullable: true
         intakeSubmissionId:
-          type: object
+          type: string
           nullable: true
         fileName:
           type: string
@@ -2835,12 +2835,12 @@ components:
         byteSize:
           type: number
         uploadedByUserId:
-          type: object
+          type: string
           nullable: true
         status:
           type: string
         rejectionReason:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -2896,7 +2896,7 @@ components:
         id:
           type: string
         userId:
-          type: object
+          type: string
           nullable: true
         displayName:
           type: string
@@ -2979,7 +2979,7 @@ components:
         id:
           type: string
         userId:
-          type: object
+          type: string
           nullable: true
         displayName:
           type: string
@@ -3038,7 +3038,7 @@ components:
         source:
           type: string
         uploadedByUserId:
-          type: object
+          type: string
           nullable: true
         visitDate:
           type: string
@@ -3071,7 +3071,7 @@ components:
         source:
           type: string
         uploadedByUserId:
-          type: object
+          type: string
           nullable: true
         visitDate:
           type: string
@@ -3105,7 +3105,7 @@ components:
         effectiveFrom:
           type: string
         effectiveTo:
-          type: object
+          type: string
           nullable: true
       required:
         - veterinarianUserId
@@ -3136,15 +3136,15 @@ components:
             - rejected
             - queried
         ownerNote:
-          type: object
+          type: string
           nullable: true
         requestedAt:
           type: string
         decidedAt:
-          type: object
+          type: string
           nullable: true
         decidedBy:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -3199,10 +3199,10 @@ components:
             - reject
             - query
         reasonCode:
-          type: object
+          type: string
           nullable: true
         reasonText:
-          type: object
+          type: string
           nullable: true
         decidedBy:
           type: string
@@ -3256,15 +3256,15 @@ components:
           type: string
           enum: *a1
         ownerNote:
-          type: object
+          type: string
           nullable: true
         requestedAt:
           type: string
         decidedAt:
-          type: object
+          type: string
           nullable: true
         decidedBy:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -3319,15 +3319,15 @@ components:
           type: string
           enum: *a1
         ownerNote:
-          type: object
+          type: string
           nullable: true
         requestedAt:
           type: string
         decidedAt:
-          type: object
+          type: string
           nullable: true
         decidedBy:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -3455,12 +3455,12 @@ components:
         category:
           type: string
         source:
-          type: object
+          type: string
           nullable: true
         status:
           type: string
         effectiveDate:
-          type: object
+          type: string
           nullable: true
         version:
           type: number
@@ -3494,7 +3494,7 @@ components:
           items:
             $ref: "#/components/schemas/AiDocumentSummaryResponse"
         cursor:
-          type: object
+          type: string
           nullable: true
         hasMore:
           type: boolean
@@ -3742,12 +3742,12 @@ components:
         status:
           type: string
         source:
-          type: object
+          type: string
           nullable: true
         consentedAt:
           type: string
         confirmedAt:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
@@ -3882,24 +3882,24 @@ components:
         nextAttemptAt:
           type: string
         providerMessageId:
-          type: object
+          type: string
           nullable: true
         lastError:
-          type: object
+          type: string
           nullable: true
         correlationType:
-          type: object
+          type: string
           nullable: true
         correlationId:
-          type: object
+          type: string
           nullable: true
         eventId:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
         sentAt:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -3922,7 +3922,7 @@ components:
         id:
           type: string
         actorUserId:
-          type: object
+          type: string
           nullable: true
         actorRoles:
           type: array
@@ -3933,7 +3933,7 @@ components:
         entityType:
           type: string
         entityId:
-          type: object
+          type: string
           nullable: true
         requestId:
           type: object
@@ -4457,7 +4457,7 @@ components:
         photo:
           $ref: "#/components/schemas/MediaImageResponse"
         photoStatus:
-          type: object
+          type: string
           nullable: true
       required:
         - id
@@ -4631,7 +4631,7 @@ components:
           type: string
           nullable: true
         phone:
-          type: object
+          type: string
           nullable: true
         status:
           type: string
@@ -4640,12 +4640,12 @@ components:
           items:
             type: string
         lastLoginAt:
-          type: object
+          type: string
           nullable: true
         createdAt:
           type: string
         staffProfileId:
-          type: object
+          type: string
           nullable: true
       required:
         - id

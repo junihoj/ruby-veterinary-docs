@@ -314,6 +314,8 @@ Before Phase 1 auth ships, the API needs:
 
 ### Phase 2 — Account
 
+> Implemented. See [Phase 2 — Account Implementation Summary](./phase-2-account.md).
+
 - Account dashboard, pets, subscriptions, orders entry point, security page (export, deletion request, resend verification).
 - Session-expiry and revoked-session UX.
 
