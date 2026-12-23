@@ -6,13 +6,13 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, and Phase 2 Account)
+> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, and Phase 3 Commerce)
 >
 > **Owner:** Frontend / Platform
 >
 > **Classification:** Architecture
 >
-> **Last updated:** 2026-12-22
+> **Last updated:** 2026-12-23
 
 ---
 
@@ -63,10 +63,10 @@ src/
     not-found.tsx
     proxy.ts                           # two-tier CSP + security headers; no auth logic
     api/                               # thin re-exports of feature BFF handlers
-    (site)/ (auth)/ (account)/ (staff)/# route groups and shells
+    (site)/ (auth)/ (account)/ (commerce)/ (staff)/ # route groups and shells
     _components/                       # owner/auth/staff shells
   features/
-    auth/
+    auth/ cart/ checkout/ catalog/ orders/ account/ ...
       api/{schemas,client}.ts          # isomorphic Zod + browser caller
       api/server/*                     # server-only upstream, handler, page guards
       hooks/ components/ types/
@@ -193,12 +193,17 @@ Error:
 ## 6. Route groups, shells, and rendering
 
 - `(site)`: owner-facing public shell with static emergency header, clinic
-  hours, account menu client island, and the existing legacy `ChatMount`.
+  hours, account menu client island, cart indicator/drawer lazy island, and the
+  existing legacy `ChatMount`. Store routes live here and use public upstream
+  data caching (`revalidate: 60`) with URL-driven query filters.
 - `(auth)`: minimal auth shell with emergency contact information.
 - `(account)`: owner shell with responsive account navigation only; each
   account/orders page calls `requireClientPage` with its exact path so
   `returnTo` survives login redirects. Public
   `/account/deletion-requested` lives under `(site)` outside the guarded layout.
+- `(commerce)`: dynamic owner shell for `/cart`, `/checkout` and
+  `/checkout/return`; pages guard themselves with `requireClientPage`, and the
+  return page preserves `reference`/`trxref` in its login `returnTo`.
 - `(staff)`: staff login outside the protected group; protected staff shell
   with staff guard and permission-aware navigation.
 - Root layout contains only `<html>`, fonts, global CSS, and providers. It never
@@ -269,8 +274,9 @@ authentication or authorization decisions.
 - Root CI (`.github/workflows/ci.yml`) runs a `frontend` job with install,
   vendored-spec drift check, lint, boundaries, contract check, typecheck, tests,
   and production build.
-- Playwright and axe cover the public/auth flow (Phase 1) and the account area
-  (Phase 2) against the real local API stack in the root `frontend-e2e` CI job.
+- Playwright and axe cover the public/auth flow (Phase 1), the account area
+  (Phase 2) and the commerce journey (Phase 3) against the real local API stack
+  in the root `frontend-e2e` CI job (mock payment provider + signed webhook).
 
 ---
 
@@ -313,7 +319,58 @@ authentication or authorization decisions.
 - Account deletion uses an acknowledgement confirmation dialog, the BFF deletes
   the local session and clears the cookie, and the client redirects to public
   `/account/deletion-requested`.
-- See [Phase 2 — Account Implementation Plan](./phase-2-account.md).
+- See [Phase 2 - Account Implementation Plan](./phase-2-account.md).
+
+---
+
+## 10.3 Phase 3 commerce
+
+- `catalog` owns public store/category/PDP loaders (public `upstreamRequest`
+  with media resolution through `GET /media/{id}` and placeholder fallbacks),
+  URL filter slug -> API facet value mapping, cards that link to PDP only, and
+  all product shapes (simple, variable, grouped, external, composite with
+  min/max slot validation and derived Rx option state, virtual/downloadable,
+  Rx). `ProductDetailView` composes `AddToCartPanel` from `cart` so add-to-cart
+  remains PDP-only.
+- `cart` owns BFF routes `/api/cart` and `/api/cart/items` (client session,
+  CSRF, Zod, `itemId` validation), TanStack Query hooks/mutations, the lazy
+  owner-shell cart drawer/count island, cart page/lines, quantity stepper,
+  Rx pet chip, composite bundle label and `STOCK_CHANGED`/stock refresh UX.
+  Guest add-to-cart returns `UNAUTHENTICATED` (no session-expired event).
+- `checkout` owns `POST /api/checkout/quote` and `POST /api/checkout`
+  (idempotency key forwarded or generated), checkout page with fulfilment
+  method, shipping address validation, live quote blockers, Rx hold notice,
+  early/API email-verification notices, degraded payment panel, key rotation on
+  conflicts/stock changes, hosted `paymentUrl` redirect and Rx navigation to
+  order detail. `/checkout/return` resolves `reference`/`trxref` against the
+  owner's recent orders and polls detail until paid/failed/Rx/timeout; no
+  success is fabricated from the query string. Card data never touches the
+  frontend; `safeHttpUrl` guards payment, tracking, external and signed download
+  links.
+- `orders` owns cursor-paginated `/api/orders` with pagination meta preserved,
+  `/api/orders/[id]`, `/api/orders/[id]/downloads` and
+  `/api/downloads/[grantId]/url` (CSRF), `/orders` load-more, `/orders/[id]`
+  payment/Rx/items/fulfilment/download panels and auto-refill composition. The
+  download panel calls the BFF for a short-lived signed URL then navigates via
+  `shared/lib/navigation.ts`; `DOWNLOAD_NOT_AVAILABLE` shows plain copy + phone.
+  `AutoRefillForm` from `account` provides consent-gated creation from paid
+  orders with API error mapping; receipts/printing and one-click reorder remain
+  deferred.
+- `account` adds `GET /api/pets`, `POST /api/account/subscriptions` (Zod
+  literal `consent: true`) and `AutoRefillForm`.
+- Shared additions: `apiFetchEnvelope`/`upstreamRequestWithMeta` for pagination
+  meta; session-expiry event only on `SESSION_EXPIRED`; `formatFileSize`,
+  `safeHttpUrl`, `assignLocation`, pet-id prefix normalization and
+  `QuantityStepper`. CSP storage/media origins are env-driven and covered by
+  tests.
+- Tests/CI: Vitest suites for catalog/cart/checkout/orders/account/shared and
+  extended MSW commerce defaults; `e2e/commerce.spec.ts` covers catalog/axe,
+  signed-out `returnTo`, purchase with intercepted hosted gateway + signed mock
+  webhook + return polling, order detail/list, empty cart and unknown order;
+  CI E2E env enables mock payments, webhook signing secret and storage/media
+  origins. Subscription creation remains covered by non-E2E tests (documented
+  E2E gap in the phase summary).
+- See [Phase 3 - Commerce Implementation Plan](./phase-3-commerce.md).
 
 ---
 

@@ -6,7 +6,7 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Planned
+> **Status:** Implemented
 >
 > **Owner:** Frontend / Platform
 >
@@ -635,7 +635,84 @@ tests; the gap will be recorded in the implementation summary.
 
 ---
 
-## 8. Implementation summary
+## 8. Implementation summary (2026-12-23)
 
-To be completed after implementation with delivered files, verification
-results, and the documented subscription E2E gap.
+### Delivered
+
+- **API / contract:** public `GET /api/v1/catalog-facets` controller, query
+  handler/facade/repository support, active/ordered response with
+  `Cache-Control: public, max-age=60`, operation contract and API e2e coverage;
+  regenerated docs OpenAPI and synced the frontend vendored contract/types.
+  `.env.example` and the payments runbook callback URLs now point to
+  `/checkout/return`.
+- **Shared foundations:** `formatFileSize`, `safeHttpUrl`, a single browser
+  navigation helper (`shared/lib/navigation.ts`), pet-id normalization
+  (`shared/lib/ids.ts`), `QuantityStepper`, `apiFetchEnvelope` and
+  `upstreamRequestWithMeta`, meta-preserving responses, and session-expired
+  event dispatch restricted to `SESSION_EXPIRED` (not guest `UNAUTHENTICATED`).
+- **Catalog:** public storefront loaders with 60s public data caching, media
+  resolution through `GET /media/{id}` with placeholders, URL filter/facet slug
+  mapping, category/store/PDP routes, and all product shapes (simple, variable,
+  grouped, external, composite with slot min/max and derived Rx option state,
+  virtual/downloadable, Rx). Cards link to the PDP only; add-to-cart lives on
+  the PDP.
+- **Cart:** client-session BFF routes (`/api/cart`, `/api/cart/items`) with
+  CSRF/Zod/query validation, TanStack Query mutations, lazy drawer island in
+  the owner shell, cart page, quantity stepper, Rx pet chips, bundle labels and
+  inline stock/error handling.
+- **Checkout:** quote/place-order BFF routes with address cleanup, strict
+  rejection of card/payment-token fields and forwarded/generated
+  `Idempotency-Key`; checkout page with fulfilment picker, delivery address
+  validation, quote totals/blockers, Rx hold and email-verification notices,
+  degraded gateway panel, idempotency-key rotation on conflict/stock changes,
+  hosted-payment redirect and Rx navigation to order detail; `/checkout/return`
+  preserving `reference`/`trxref` in login `returnTo`, polling list/detail until
+  terminal state and handling missing reference, failure, Rx fallback and
+  timeout.
+- **Orders / downloads / auto-refill:** cursor-paginated order list with
+  preserved pagination meta, `/orders` load-more and order links,
+  `/orders/[id]` detail with payment/Rx panel, safe Pay now link, items/pet
+  chips, fulfilment/tracking/pickup details, download grant list and signed URL
+  issuance with plain unavailable state, and `AutoRefillForm` composition from
+  paid orders with consent gating and API error mapping. Receipts/printing and
+  one-click reorder remain deferred.
+- **Account additions:** `GET /api/pets`, `POST /api/account/subscriptions`,
+  `AutoRefillForm` export and explicit `consent: true` schema.
+- **Tests / CI:** Vitest/RTL/MSW coverage for catalog, cart, checkout, orders,
+  account additions, API client meta/session-expiry nuance, formatting/safe URLs,
+  CSP storage/media origins and MSW commerce defaults; `e2e/commerce.spec.ts`
+  (catalog/axe, signed-out returnTo, purchase happy path with intercepted mock
+  hosted gateway + signed webhook, order detail/list, empty cart, unknown
+  order) and extended public routes; root CI E2E env adds mock payment provider,
+  webhook secret/callback URL and storage/media CSP origins.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `pnpm lint` (frontend) | Pass |
+| `pnpm boundaries` (frontend) | Pass - 295 modules, 855 dependencies, no violations |
+| `pnpm contract:check` (frontend) | Pass |
+| `pnpm typecheck` (frontend) | Pass |
+| `pnpm test` (frontend) | Pass - 32 files, 221 tests |
+| `pnpm build` (frontend) | Pass - 42 routes; `/cart`, `/checkout`, `/checkout/return`, `/orders`, `/orders/[id]` and commerce BFF routes built |
+| `pnpm exec playwright test --list` | Pass - 17 tests in 3 files |
+| `pnpm lint` (API) | Pass |
+| `pnpm test` (API) | Pass - 53 suites, 315 tests |
+| `pnpm openapi:check` (API) | Pass |
+
+### Subscription E2E gap and local E2E scope
+
+Full Playwright happy-path subscription creation is not covered: CI runs with
+`EMAIL_TRANSPORT=json`, `JOBS_ENABLED=false` and `OUTBOX_POLL_MS=0`, while
+subscription creation requires a verified email
+(`REQUIRE_VERIFIED_EMAIL_FOR=rx,subscription` default) and production requires
+a paid source order with captured authorization. Coverage is provided by API
+e2e, frontend BFF handler tests, `AutoRefillForm`/order-detail component tests
+(consent, payload with `sourceOrderId` + `consent: true`, error mapping) and the
+documented gap in this summary.
+
+The API-backed Playwright suites and API e2e tests need the Docker/PostgreSQL
+compose stack and were not executed locally in this environment; the root
+`frontend-e2e` CI job runs them against the full stack. Frontend unit,
+component, build and contract checks were run locally.

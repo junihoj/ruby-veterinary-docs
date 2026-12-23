@@ -1,8 +1,8 @@
-# ruby-veterinary Frontend Development Plan
+﻿# ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** In progress — Phase 0 (Foundation) and Phase 1 (Public site and auth) implemented
-> **Date:** 2026-12-22
+> **Status:** In progress - Phases 0-3 implemented (Foundation, Public site and auth, Account, Commerce)
+> **Date:** 2026-12-23
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
 ---
@@ -319,12 +319,14 @@ Before Phase 1 auth ships, the API needs:
 - Account dashboard, pets, subscriptions, orders entry point, security page (export, deletion request, resend verification).
 - Session-expiry and revoked-session UX.
 
-### Phase 3 — Commerce
+### Phase 3 - Commerce
 
-- Store catalog with URL-driven filters, product detail by product shape, variant/composite selectors, stock states.
-- Cart drawer/page, quote, checkout with fulfilment methods, Rx holds, `EMAIL_VERIFICATION_REQUIRED` handling, Paystack redirect and return-page polling.
-- Orders list/detail, download grants and signed URL flow, subscription management.
-- Playwright: cart → checkout → mock payment → order visible.
+> Implemented. See [Phase 3 - Commerce Implementation Summary](./phase-3-commerce.md).
+
+- Store catalog with URL-driven filters, product detail by product shape, variant/composite selectors, stock states and media resolution.
+- Cart drawer/page, quote, checkout with fulfilment methods, Rx holds, `EMAIL_VERIFICATION_REQUIRED` handling, hosted payment redirect and return-page polling.
+- Orders list/detail, download grants and signed URL flow, and auto-refill subscription creation from paid orders (receipts/printing and one-click reorder remain deferred).
+- Playwright: cart -> checkout -> mock payment -> order visible (CI full stack); subscription creation E2E gap documented in the phase summary.
 
 ### Phase 4 — Care
 
