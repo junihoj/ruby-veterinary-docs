@@ -6,13 +6,13 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, and Phase 3 Commerce)
+> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, Phase 3 Commerce, and Phase 4 Care)
 >
 > **Owner:** Frontend / Platform
 >
 > **Classification:** Architecture
 >
-> **Last updated:** 2026-12-23
+> **Last updated:** 2026-12-25
 
 ---
 
@@ -199,7 +199,9 @@ Error:
 - `(auth)`: minimal auth shell with emergency contact information.
 - `(account)`: owner shell with responsive account navigation only; each
   account/orders page calls `requireClientPage` with its exact path so
-  `returnTo` survives login redirects. Public
+  `returnTo` survives login redirects. Phase 4's `/intake/status` also lives
+  under `(account)` so the signed-in owner-scoped status page preserves `?id=`
+  in its login `returnTo`. Public
   `/account/deletion-requested` lives under `(site)` outside the guarded layout.
 - `(commerce)`: dynamic owner shell for `/cart`, `/checkout` and
   `/checkout/return`; pages guard themselves with `requireClientPage`, and the
@@ -222,9 +224,9 @@ authentication or authorization decisions.
   `script-src 'self' 'unsafe-inline'` so pre-rendered documents work without a
   per-request nonce.
 - Dynamic authenticated routes (`/account/**`, `/cart/**`, `/checkout/**`,
-  `/orders/**`, `/staff/**` except `/staff/login`): per-request nonce +
-  `'strict-dynamic'`, forwarded via request headers so Next.js stamps framework
-  scripts.
+  `/orders/**`, `/intake/status`, `/staff/**` except `/staff/login`):
+  per-request nonce + `'strict-dynamic'`, forwarded via request headers so
+  Next.js stamps framework scripts.
 - `connect-src`, `img-src`, and `media-src` allow only configured API,
   websocket, storage, and media origins.
 - Additional headers: `X-Content-Type-Options: nosniff`,
@@ -275,8 +277,12 @@ authentication or authorization decisions.
   vendored-spec drift check, lint, boundaries, contract check, typecheck, tests,
   and production build.
 - Playwright and axe cover the public/auth flow (Phase 1), the account area
-  (Phase 2) and the commerce journey (Phase 3) against the real local API stack
-  in the root `frontend-e2e` CI job (mock payment provider + signed webhook).
+  (Phase 2), the commerce journey (Phase 3) and the care journey (Phase 4:
+  appointments, signed-in direct-to-storage intake upload, draft handoff and
+  intake status edge states) against the real local API stack in the root
+  `frontend-e2e` CI job (mock payment provider + signed webhook + SeaweedFS
+  storage origin). The CI seed step sets `CORS_ORIGINS` so SeaweedFS applies
+  bucket-level CORS for browser uploads before the API starts.
 
 ---
 
@@ -371,6 +377,63 @@ authentication or authorization decisions.
   origins. Subscription creation remains covered by non-E2E tests (documented
   E2E gap in the phase summary).
 - See [Phase 3 - Commerce Implementation Plan](./phase-3-commerce.md).
+
+---
+
+## 10.4 Phase 4 care
+
+- `care` owns the owner-facing care journey: `POST /api/appointment-requests`
+  (enhanced confirmation copy; request received is not a confirmed booking and
+  has no status link), `POST /api/clients/intake` (optional auth, CSRF, Zod
+  `.strict()`, idempotency key), `GET /api/clients/intake/[id]/status` (client
+  auth, owner-scoped), and `POST /api/uploads/sign` (client auth, CSRF, 10 MB
+  cap, returned storage URL origin validated against configured storage
+  origins). Route handlers under `src/app/api/**` remain thin re-exports.
+- Routes: `/appointments` renders the shared appointment form with a "what
+  happens next" sidebar; `/contact#appointment-request` retains the embedded
+  form; `/intake` renders the three-step stepper (details -> medical history ->
+  review, no pet step); `/intake/status` is a dynamic guarded page that
+  preserves `?id=` across login. `OwnerShell` adds an Appointments nav link and
+  `/team`/`/services/[slug]` booking CTAs point to `/appointments`.
+- Intake uploads require sign-in: signed-out owners see a sign-in panel (no
+  file input) and may submit anonymously without uploads; signed-in owners
+  pre-validate PDF/JPEG 1 byte-10,485,760 bytes (max 8 files), call
+  `/api/uploads/sign`, then XHR `PUT` directly to the presigned storage URL with
+  only API-provided headers and `withCredentials = false`. Real progress,
+  cancel, retry, remove and upload-success summary are shown; only 2xx PUTs
+  enter `historyUploadIds`. No bytes proxy through the BFF/API.
+- Draft handoff is a one-time tab-scoped `sessionStorage` record of form fields
+  only (no files/URLs/tokens), saved on sign-in navigation and restored then
+  cleared on return; there is no server save/resume or autosave claim.
+- Status is signed-in owner-only: `int_<uuid>` shows the current API status
+  (`received`, `in_review`, `accepted`, `rejected`; unknown values fall back to
+  "call the clinic"), 404 renders one neutral not-found state, and `apt_`
+  references explain appointment status is unavailable online with the clinic
+  phone. No anonymous lookup, timeline/timestamps, account intake list, owner
+  upload view/delete, pets step, preferred contact/how-heard, or preferred-vet
+  selector is faked.
+- Shared/config: `/intake/status` added to `isDynamicAuthenticatedPath`;
+  `getStorageOrigins`/`isAllowedStorageUrl` enforce storage URL origins; CSP
+  `connect-src` accepts configured `STORAGE_PUBLIC_ORIGIN`. `.env.example`
+  documents the browser-reachable storage origin and its relationship to
+  presigned URLs and CSP.
+- Runtime hardening: the BFF session service singleton is anchored on
+  `globalThis` (`Symbol.for("ruby-veterinary.session-service")`) so Next dev
+  route handlers and server components compiled into separate module graphs
+  share the same session store instance and do not raise false
+  session-expired redirects. SeaweedFS 3.99 needs bucket-level CORS for object
+  preflights/responses (the global origin setting covers only service routes);
+  `prisma/seed.ts` applies `PutBucketCorsCommand` from `CORS_ORIGINS` after
+  bucket creation.
+- Tests/CI: Vitest/RTL/MSW cover care schemas/handlers/XHR upload helper,
+  security origin validation, appointment idempotency, intake stepper/upload
+  flows, draft restore and status edge states; `e2e/care.spec.ts` covers
+  appointment confirmation/emergency/axe, signed-in real storage PUT + status
+  check, signed-out draft handoff, and status gaps/redirects. API OpenAPI
+  contract is unchanged; `prisma/seed.ts` and the root CI seed step carry the
+  bucket-CORS configuration, and full Playwright stays within the API auth
+  route throttle (22 tests total).
+- See [Phase 4 - Care Implementation Plan](./phase-4-care.md).
 
 ---
 

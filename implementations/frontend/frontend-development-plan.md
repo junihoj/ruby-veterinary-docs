@@ -1,8 +1,8 @@
 ﻿# ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** In progress - Phases 0-3 implemented (Foundation, Public site and auth, Account, Commerce)
-> **Date:** 2026-12-23
+> **Status:** In progress - Phases 0-4 implemented (Foundation, Public site and auth, Account, Commerce, Care)
+> **Date:** 2026-12-25
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
 ---
@@ -328,10 +328,24 @@ Before Phase 1 auth ships, the API needs:
 - Orders list/detail, download grants and signed URL flow, and auto-refill subscription creation from paid orders (receipts/printing and one-click reorder remain deferred).
 - Playwright: cart -> checkout -> mock payment -> order visible (CI full stack); subscription creation E2E gap documented in the phase summary.
 
-### Phase 4 — Care
+### Phase 4 - Care
 
-- Appointment request form, intake stepper, presigned history upload, upload success and status check.
-- Playwright: intake upload against real local API and storage.
+> Implemented. See [Phase 4 - Care Implementation Plan](./phase-4-care.md).
+
+- Appointment request form (`/appointments` and the embedded
+  `/contact#appointment-request` form) with emergency notice, request-received
+  (not confirmed booking) confirmation, no status link, and idempotency-key
+  reuse/rotation.
+- Three-step new-client intake (`/intake`) with only API-supported fields,
+  optional uploads, signed-in presigned direct-to-storage history uploads
+  (progress/cancel/retry/remove) and a one-time tab-scoped draft handoff across
+  login; no fabricated pets step, save/resume link or owner upload view/delete.
+- Signed-in owner-scoped intake status check (`/intake/status`) with neutral
+  not-found state; `apt_` references explain appointment status is unavailable
+  online and show the clinic phone.
+- Playwright: `e2e/care.spec.ts` covers appointment confirmation/emergency/axe,
+  intake upload against real local API and storage (CI full stack), signed-out
+  draft handoff, and status edge states/redirects.
 
 ### Phase 5 — Staff operations
 

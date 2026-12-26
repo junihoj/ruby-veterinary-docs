@@ -6,13 +6,13 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Planned - not yet implemented
+> **Status:** Implemented
 >
 > **Owner:** Frontend / Platform
 >
 > **Classification:** Implementation Plan
 >
-> **Last updated:** 2026-12-24
+> **Last updated:** 2026-12-25
 
 ---
 
@@ -333,10 +333,17 @@ handlers/upstream names. No deep feature imports.
   `isDynamicAuthenticatedPath`. `.env.example` comments should make clear
   `STORAGE_PUBLIC_ORIGIN` must be the browser-reachable storage origin matching
   presigned upload URLs.
-- Dev/CI SeaweedFS 3.99 accepts browser CORS preflight (default allowed origin
-  `*`, headers/methods `*`). Production storage/bucket CORS must allow the
-  frontend origin and `PUT` + `Content-Type`; documented in the phase doc and
-  runbook/env note. No BFF byte proxy fallback.
+- SeaweedFS 3.99 applies its global `-s3.allowedOrigins` only to
+  service-level routes; object preflights and responses need bucket-level CORS.
+  `ruby-veterinary-api/prisma/seed.ts` now applies `PutBucketCorsCommand`
+  immediately after `CreateBucketCommand`, deriving `AllowedOrigins` from
+  `CORS_ORIGINS` (default `http://localhost:3001,http://localhost:3000`), and
+  the root CI seed step sets `CORS_ORIGINS`. Manual local verification:
+  `OPTIONS /ruby-veterinary/uploads/history/probe-test` and browser `PUT`
+  returned 200 with `Access-Control-Allow-Origin: http://localhost:3001`.
+  Production object storage must configure the equivalent bucket CORS rule for
+  the frontend origin, `PUT`, and `Content-Type`. Documented in the phase doc
+  and runbook/env note. No BFF byte proxy fallback.
 
 ---
 
@@ -359,11 +366,9 @@ src/shared/config/security.ts                   # isDynamicAuthenticatedPath + s
 
 Notes:
 
-- `/intake/status` under `(account)` gets the existing `force-dynamic` owner
-  shell/AccountNav and `requireClientPage` guard; its URL stays
-  `/intake/status`. Verify no Next route conflict with `/intake` in `(site)` at
-  build time; if Next objects, place the status page under `(site)` with
-  explicit `dynamic = "force-dynamic"` and keep the guard page in `(site)`.
+- Implemented: `/intake/status` under `(account)` coexists with `/intake` in
+  `(site)`; `pnpm build` emits both routes, with `/intake/status` dynamic,
+  guarded by `requireClientPage`, and preserving `?id=` in login `returnTo`.
 - `/appointments` and `/intake` remain static/ISR with `OwnerShell`; session
   state for the upload panel is client-only via `useAuthSession`, so no cookie
   read in the page shell.
@@ -374,10 +379,13 @@ Notes:
 
 ### 7.1 API regression
 
-No API changes expected. Run existing `pnpm lint`, `pnpm test`, and OpenAPI
-checks (`openapi:check` equivalent) in `ruby-veterinary-api` as regression
-gates. `test/care-path.e2e-spec.ts` already covers intake/status ownership/
-upload PUT/finalise/reject; no change required.
+No API product or OpenAPI contract changes. Run existing `pnpm lint`,
+`pnpm test`, and OpenAPI checks (`openapi:export` + `openapi:check`) in
+`ruby-veterinary-api` as regression gates. The only API-repo change is
+`prisma/seed.ts`, which configures the S3 bucket CORS rule from
+`CORS_ORIGINS` after bucket creation for browser direct uploads.
+`test/care-path.e2e-spec.ts` already covers intake/status ownership/upload
+PUT/finalise/reject; no change required.
 
 ### 7.2 Frontend unit/BFF tests (Vitest + MSW)
 
@@ -468,13 +476,14 @@ CI/environment:
 
 - Root CI already starts SeaweedFS and sets API
   `S3_ENDPOINT=http://localhost:8333` and frontend
-  `STORAGE_PUBLIC_ORIGIN=http://localhost:8333`. Confirm no CI/env change is
-  needed; if local/CI env comments are incomplete, update `.env.example` and
-  docs only. E2E uses `STORAGE_PUBLIC_ORIGIN` to match storage PUT responses; no
-  new secrets.
+  `STORAGE_PUBLIC_ORIGIN=http://localhost:8333`. The seed step now also sets
+  `CORS_ORIGINS` so `pnpm db:seed` applies the bucket CORS rule; E2E uses
+  `STORAGE_PUBLIC_ORIGIN` to match storage PUT responses and needs no new
+  secrets.
 - Playwright local runs require the Docker stack (`postgres`, `seaweedfs`) plus
-  API; otherwise validate with Vitest/RTL/MSW and `playwright test --list`, and
-  let CI `frontend-e2e` run the full spec.
+  API and the frontend dev server; run the full suite with `--workers=1` to
+  avoid dev compile contention and keep the auth login budget under the API's
+  10-per-10-min per-route throttle.
 
 ---
 
@@ -535,7 +544,7 @@ CI/environment:
 
 | Risk | Mitigation |
 |---|---|
-| Browser direct PUT blocked by storage CORS or wrong presigned host | Verify actual PUT in CI E2E; dev/CI SeaweedFS allows CORS; require `S3_ENDPOINT`/presigned URL origin to match `STORAGE_PUBLIC_ORIGIN`; document production bucket CORS; degrade with phone/allow submit without files - no byte proxy fallback |
+| Browser direct PUT blocked by storage CORS or wrong presigned host | Verify actual PUT in CI E2E; API seed applies SeaweedFS bucket CORS from `CORS_ORIGINS` (required for object preflights/responses); require `S3_ENDPOINT`/presigned URL origin to match `STORAGE_PUBLIC_ORIGIN`; document production bucket CORS; degrade with phone/allow submit without files - no byte proxy fallback |
 | Storage URL not in CSP | Existing CSP storage origins + new tests; `.env.example`/docs make `STORAGE_PUBLIC_ORIGIN` explicit |
 | Upload ID linked without object / staff finalise fails | Only include IDs after PUT 2xx; failed/aborted uploads never enter `historyUploadIds`; retry/re-sign on expiry; UI calls state "ready to send", not clinic-approved |
 | Idempotency conflict after edits or duplicate submit | Key retained only for identical payload retries; rotate on field/file changes and conflicts; disable submit while pending |
@@ -561,3 +570,84 @@ CI/environment:
 6. No API or OpenAPI changes are needed for Phase 4.
 7. One-time `sessionStorage` handoff across login is acceptable; no
    server-side save-and-continue.
+
+---
+
+## 13. Implementation and verification summary
+
+**Implemented:** 2026-12-25.
+
+### 13.1 Delivered
+
+- `/appointments` and the shared appointment form on
+  `/contact#appointment-request`: API-supported fields only, client-only consent
+  gate, emergency notice, honest "request received - not a confirmed booking"
+  confirmation with `apt_...` reference, no appointment-status link, and
+  idempotency-key reuse/rotation.
+- `/intake`: three-step stepper (`Your details` -> `Medical history` ->
+  `Review`), no pets step; optional signed-in-only PDF/JPEG uploads with
+  1 byte-10,485,760 byte validation, max 8 files, BFF sign call and direct XHR
+  `PUT` to storage (API-provided headers only, `withCredentials = false`, no
+  byte proxy); progress/cancel/retry/remove and upload-success summary; only
+  2xx storage PUTs enter `historyUploadIds`. One-time tab-scoped
+  `sessionStorage` draft handoff survives the login redirect (fields only, no
+  files/URLs/tokens; no server save/resume or autosave claim).
+- Intake confirmation shows `int_...` and the status link only when signed in;
+  anonymous confirmation explains status lookup is unavailable and shows the
+  clinic phone.
+- `/intake/status`: signed-in owner-only; preserves `?id=` across login;
+  displays only the current API status; unknown values fall back to call-clinic
+  copy; 404 renders one neutral not-found state; `apt_` references explain that
+  online appointment-request status is unavailable and show the phone. No
+  anonymous lookup, owner history list, timeline/timestamps, rejection reason,
+  or owner upload view/delete.
+- BFF/config/runtime: care handlers and routes as listed in section 5;
+  `isDynamicAuthenticatedPath("/intake/status")`; storage-origin URL validation
+  via `getStorageOrigins`/`isAllowedStorageUrl`; `.env.example` documents
+  browser-reachable `STORAGE_PUBLIC_ORIGIN` and `MEDIA_PUBLIC_ORIGINS`; the BFF
+  session service singleton is anchored on `globalThis` so Next dev route
+  handlers and server components share the same session store instance (fixes
+  false session-expired redirects).
+- Storage CORS: API `prisma/seed.ts` applies `PutBucketCorsCommand` from
+  `CORS_ORIGINS` after bucket creation; root CI seed step sets `CORS_ORIGINS`.
+  Verified locally with real SeaweedFS 3.99: bucket `OPTIONS` and browser `PUT`
+  return 200 with `Access-Control-Allow-Origin: http://localhost:3001`.
+
+### 13.2 Gate results
+
+- Frontend (`ruby-veterinary-web-frontend`):
+  - `pnpm lint` - pass.
+  - `pnpm boundaries` - pass (316 modules, 923 dependencies, zero violations).
+  - `pnpm contract:check` - pass (OpenAPI types match `contracts/openapi.json`).
+  - `pnpm typecheck` - pass.
+  - `pnpm test` - pass: 34 files, 253 tests.
+  - `pnpm build` - pass (Next.js 16.3.8); route table includes `/appointments`,
+    `/intake`, `/intake/status`, `/api/clients/intake`,
+    `/api/clients/intake/[id]/status`, and `/api/uploads/sign`.
+  - Playwright full suite against the local stack
+    (`pnpm exec playwright test --workers=1`, Postgres + SeaweedFS + API + Next
+    dev, matching CI env): 22/22 passed in 3.7m, including `e2e/care.spec.ts`
+    (6 tests), real browser storage PUT, emergency-info 3-second route sweep,
+    and axe smoke.
+- API regression (`ruby-veterinary-api`):
+  - `pnpm db:seed` with `S3_*` and `CORS_ORIGINS` - pass twice (idempotent).
+  - `pnpm lint` - pass.
+  - `pnpm test` - pass: 53 suites, 315 tests, 35 snapshots.
+  - `pnpm build` - pass.
+  - `pnpm openapi:export` and `pnpm openapi:check` - pass (no OpenAPI/docs
+    contract diff).
+- API gap matrix: implemented as documented in section 5 - unsupported
+  behavior is omitted and replaced with plain-language copy and the clinic
+  phone; no byte proxy or fake success state.
+
+### 13.3 E2E/local caveats resolved
+
+- Next's account `loading.tsx` streams the shell before `notFound()` resolves,
+  so unknown orders return HTTP 200 with `noindex` and the neutral not-found
+  UI; the test asserts that noindex soft-404 state.
+- Full-suite auth login clicks stay within the API's per-route/IP
+  10-per-10-min throttle (10 logins across 22 tests; the unknown-order check
+  shares the signed-in checkout journey).
+- Existing E2E selectors/timeouts were made deterministic for cold Next dev
+  compiles and the cart drawer state; emergency-shell assertions still enforce
+  visibility within 3 seconds per route.
