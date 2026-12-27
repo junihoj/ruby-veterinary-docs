@@ -259,14 +259,14 @@ Before Phase 1 auth ships, the API needs:
 | Blog | `/blog`, `/blog/[slug]`, `/blog/category/[slug]`, `/blog/tag/[slug]`, slug redirects | `publishing` |
 | Newsletter | `/newsletter`, `/newsletter/confirm`, `/newsletter/unsubscribe`, footer block | `publishing` |
 | Legal | `/privacy` static copy | shell |
-| Auth | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/staff/login` | `auth` |
+| Auth | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/staff/login`, `/accept-invitation` | `auth` |
 | Account | `/account`, `/account/pets` (read-only), `/account/subscriptions`, `/account/security` (export, deletion, resend verification) | `account`, `orders` |
 | Store | `/store`, category, product detail (variable, grouped, external, virtual, downloadable, composite) | `catalog` |
 | Cart / checkout | cart drawer and page, `/checkout`, `/checkout/return`, `/orders`, `/orders/[id]`, downloads | `cart`, `checkout`, `orders` |
 | Care | appointment request, intake stepper, history upload, submission status | `care` |
-| Inbox / triage | `/staff/inbox`, conversation view, claim/release/close/notes, channel-agnostic | `staff-ops` |
+| Inbox | `/staff/inbox`, `/staff/inbox/[id]` (polling; claim/release/close/reply/internal notes, channel-agnostic; read-only without `ops:inbox`) | `inbox` |
 | Prescriptions | `/staff/prescriptions`, detail, decision modal, audit trail | `staff-clinical` |
-| Staff operations | `/staff` dashboard, `/staff/alerts`, `/staff/alerts/[id]`, `/staff/audit`, `/staff/orders`, `/staff/orders/[id]`, `/staff/clients`, `/staff/intake`, `/staff/appointments`, `/staff/staff-accounts`, `/staff/settings` | `staff-ops`, `care` |
+| Staff operations | `/staff` (adaptive dashboard), `/staff/denied`, `/staff/alerts`, `/staff/alerts/[id]`, `/staff/audit`, `/staff/orders`, `/staff/orders/[id]`, `/staff/fulfilments`, `/staff/clients`, `/staff/clients/[id]`, `/staff/triage` (`appointments`/`intake`/`uploads` tabs), `/staff/staff-accounts`, `/staff/settings/clinic` | `operations`, `orders`, `fulfilments`, `clients`, `care`, `staff-accounts`, `clinic-content` |
 | Staff catalog and content | `/staff/catalog`, `/staff/catalog/[id]`, media, stock, categories/facets; `/staff/content`, `/staff/content/[id]`; `/staff/newsletter` | `catalog`, `publishing` |
 | UI states | loading skeletons, empty states, degraded-service banner, 404/500, validation errors, mobile bottom nav across shells | `shared` |
 
@@ -348,6 +348,8 @@ Before Phase 1 auth ships, the API needs:
   draft handoff, and status edge states/redirects.
 
 ### Phase 5 — Staff operations
+
+> Detailed plan: [Phase 5 - Staff Operations Implementation Plan](./phase-5-staff-operations.md).
 
 - Staff login, protected staff shell, permission-aware navigation, denied states.
 - Alerts dashboard, alert detail/acknowledge/resolve, audit trail viewer, orders/refunds, clients and primary-vet linking, intake/appointment triage, staff accounts and clinic settings.
