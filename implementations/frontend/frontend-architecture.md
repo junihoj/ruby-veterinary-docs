@@ -6,7 +6,7 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, Phase 3 Commerce, and Phase 4 Care)
+> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, Phase 3 Commerce, Phase 4 Care, and Phase 5 Staff Operations)
 >
 > **Owner:** Frontend / Platform
 >
@@ -178,9 +178,12 @@ Error:
   - Transient upstream outages retain the record and return a retryable error.
 - Logout: best-effort Nest logout, delete the Redis record, clear the cookie.
 - Auth BFF routes: `/api/auth/login`, `/api/auth/logout`, `/api/auth/session`,
-  `/api/auth/refresh`. `/api/auth/session` returns
-  `{ authenticated: false, user: null }` rather than `401` so public pages stay
-  static.
+  `/api/auth/refresh`. Phase 5 adds staff-only
+  `/api/auth/staff/login` (rejects non-staff accounts and clears any upstream
+  session) and public `/api/auth/staff/accept-invitation` (token/password
+  validation, staff-kind check, fresh opaque session). `/api/auth/session`
+  returns `{ authenticated: false, user: null }` rather than `401` so public
+  pages stay static.
 - Stale/revoked sessions: server page guards distinguish a missing cookie from
   an invalid session and redirect to login with `reason=session-expired`.
   Server-rendered loaders that receive an API 401 remove the local session and
@@ -206,8 +209,12 @@ Error:
 - `(commerce)`: dynamic owner shell for `/cart`, `/checkout` and
   `/checkout/return`; pages guard themselves with `requireClientPage`, and the
   return page preserves `reference`/`trxref` in its login `returnTo`.
-- `(staff)`: staff login outside the protected group; protected staff shell
-  with staff guard and permission-aware navigation.
+- `(staff)`: staff login (`/staff/login`) outside the protected group; protected
+  staff routes under `/staff/(protected)` with the staff guard and a
+  permission-filtered shell/navigation. `/staff` is an adaptive landing for all
+  staff roles (dashboard only with `ops:read`), and restricted direct URLs
+  redirect to `/staff/denied`. Public staff invitation acceptance
+  (`/accept-invitation`) lives under `(auth)`.
 - Root layout contains only `<html>`, fonts, global CSS, and providers. It never
   reads cookies, so public pages remain static/ISR (`revalidate: 60`).
 - Authenticated pages are dynamic and guarded server-side; layout guards are
@@ -277,12 +284,17 @@ authentication or authorization decisions.
   vendored-spec drift check, lint, boundaries, contract check, typecheck, tests,
   and production build.
 - Playwright and axe cover the public/auth flow (Phase 1), the account area
-  (Phase 2), the commerce journey (Phase 3) and the care journey (Phase 4:
+  (Phase 2), the commerce journey (Phase 3), the care journey (Phase 4:
   appointments, signed-in direct-to-storage intake upload, draft handoff and
-  intake status edge states) against the real local API stack in the root
+  intake status edge states), and staff operations (Phase 5:
+  `e2e/staff-operations.spec.ts` for staff permission denial/adaptive landing,
+  the seeded shared-inbox claim/reply/note/release/close flow, and the
+  invitation invalid-link state) against the real local API stack in the root
   `frontend-e2e` CI job (mock payment provider + signed webhook + SeaweedFS
   storage origin). The CI seed step sets `CORS_ORIGINS` so SeaweedFS applies
-  bucket-level CORS for browser uploads before the API starts.
+  bucket-level CORS for browser uploads before the API starts and seeds the
+  idempotent `e2e-inbox-fixture`; re-run `pnpm db:seed` in
+  `ruby-veterinary-api` to reset that fixture locally after a run.
 
 ---
 
@@ -434,6 +446,72 @@ authentication or authorization decisions.
   bucket-CORS configuration, and full Playwright stays within the API auth
   route throttle (22 tests total).
 - See [Phase 4 - Care Implementation Plan](./phase-4-care.md).
+
+---
+
+## 10.5 Phase 5 staff operations
+
+- Feature ownership:
+  - `auth` owns staff login/invitation acceptance, staff page guards
+    (`requireStaffPermissionPage`), and `/staff/denied` behavior.
+  - `operations` owns adaptive `/staff`, dashboard, alerts, and audit trail.
+  - `orders` owns staff order queue/detail/cancel/refund; `fulfilments` owns
+    the fulfilment queue and transitions.
+  - `clients` owns the client roster, client/pet forms, medical history, and
+    primary-vet panels.
+  - `care` owns triage additions (appointment requests, intake accept,
+    uploads) alongside its existing owner-facing care flows.
+  - `staff-accounts` owns account administration/invitations;
+    `clinic-content` owns admin clinic hours/exceptions/contact editors.
+  - `inbox` owns the shared conversation queue/thread and polling hooks.
+  - `shared/config/permissions.ts` centralizes permission names;
+    `shared/components/clinic/permission-denied-panel.tsx` renders denied
+    states; `shared/hooks/use-async-data` and `shared/lib/query-validation`
+    back feature loaders/schemas.
+- Permissions are enforced twice: cached session permissions drive navigation
+  and server-page guards, while every BFF handler independently requires the
+  permission before calling the Nest API. Permission matrix: dashboard/alerts
+  read/inbox read `ops:read`; alert mutations `ops:alerts`; audit `audit:read`;
+  orders/fulfilments read `orders:read`, mutations `orders:write`; clients,
+  pets, history, triage `care:write`; primary-vet `POST` is manager-only
+  (`staff:admin` at BFF/UI; upstream remains `care:write`); staff accounts
+  `staff:admin`; clinic settings read/write `content:write`, exception delete
+  `content:delete`; inbox mutations `ops:inbox`.
+- `/staff` lands every staff role without a denial; the dashboard is fetched
+  only with `ops:read`, and other roles see permitted workspace links.
+  Restricted direct URLs redirect to `/staff/denied`; `/staff/denied` links
+  back to staff home.
+- Inbox polling: visible-tab only (`document.visibilityState`), single-flight,
+  5s interval, initial/detail message load via incremental `afterSeq` pages,
+  dedupe/merge by `conversationSeq`, stop after close or unmount, skip ticks
+  while a mutation is in flight, and inline conflict refresh on
+  `HANDOFF_ALREADY_CLAIMED`. Closed conversations and read-only staff
+  (`ops:read` without `ops:inbox`) cannot claim/reply/note/close.
+- Refund idempotency: the browser generates one `Idempotency-Key` per refund
+  intent, retains it for retries of identical input, rotates it on edit or a
+  new attempt, and the BFF rejects missing/malformed keys before forwarding
+  the header unchanged.
+- Gaps are handled honestly rather than faked: triage inline panels use only
+  list-row fields (no per-item GET exists); there is no appointment-create UI;
+  staff accounts have no delete; invitations expose the API-returned
+  `invitationUrl` as copy-only with no "emailed" claim; clinic settings reads
+  require `content:write`; the primary-vet picker uses the manager-only staff
+  accounts list; inbox refresh is polling (no realtime socket in this phase).
+- Shared/API additions: BFF handler options for permission, CSRF, Zod body and
+  success status; `jsonResponse`/`noContentResponse` envelope helpers; inline
+  error helpers (`getErrorMessage`, `getFieldErrors`); seed-only API change
+  `ruby-veterinary-api/prisma/seed.ts` adds the resettable
+  `e2e-inbox-fixture` waiting handoff conversation with active session and
+  baseline messages. No OpenAPI/controller change.
+- Tests/CI: Vitest/MSW suites cover all Phase 5 schemas, handlers, permission
+  gates, idempotency, and merge/polling behavior; RTL suites cover staff
+  nav/home, invitation, inbox states, order refund key reuse/rotation, and
+  denied panels. `e2e/staff-operations.spec.ts` covers veterinarian adaptive
+  landing/permission denial and the manager inbox fixture claim -> reply ->
+  internal note -> release -> claim -> close flow plus `/accept-invitation`
+  invalid-link state. Run `pnpm db:seed` in `ruby-veterinary-api` locally to
+  reset the fixture; CI seeds before E2E.
+- See [Phase 5 - Staff Operations Implementation Plan](./phase-5-staff-operations.md).
 
 ---
 

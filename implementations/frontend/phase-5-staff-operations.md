@@ -1076,6 +1076,145 @@ around real API/BFF calls and the seed fixture; no mocked staff endpoints.
 
 ## 13. Implementation and verification summary
 
-Pending implementation. Record delivered routes/features, gate results, E2E
-coverage/results, API seed regression results, and any resolved caveats here
-when the phase is implemented.
+Implemented. Delivered routes, features, documented gaps, and verification
+results follow.
+
+### Delivered routes and shell
+
+- Public `/staff/login` (staff-only sign-in via `POST /api/auth/staff/login`;
+  rejects non-staff accounts) and `/accept-invitation?token=...` (password +
+  confirmation, 10-200 characters, staff-kind check, opaque session issuance
+  and redirect to `/staff`; missing token shows an invalid-link state without
+  an API call).
+- Protected staff routes live under `src/app/(staff)/staff/(protected)/` with
+  `StaffShell` + permission-filtered `StaffNav` and server sign-out:
+  `/staff` (adaptive home for every staff role), `/staff/denied`,
+  `/staff/alerts`, `/staff/alerts/[id]`, `/staff/audit`,
+  `/staff/orders`, `/staff/orders/[id]`, `/staff/fulfilments`,
+  `/staff/clients`, `/staff/clients/[id]`, `/staff/triage`,
+  `/staff/staff-accounts`, `/staff/settings/clinic`,
+  `/staff/inbox`, `/staff/inbox/[id]`.
+- `/staff` loads the operations dashboard only when the session holds
+  `ops:read`; other roles see permitted workspace shortcuts without a denial or
+  dashboard request. Restricted direct URLs redirect to `/staff/denied`, while
+  every BFF handler independently enforces the same permission before calling
+  the Nest API.
+- Role matrix used by UI, page guards, and BFF: alerts read `ops:read`
+  (acknowledge/resolve `ops:alerts`); audit `audit:read`; orders/fulfilments
+  list `orders:read` (cancel/refund/transitions `orders:write`); clients, pets,
+  history, triage `care:write`; primary-vet `POST` is manager-only
+  (`staff:admin` in BFF/UI; upstream remains `care:write`); staff accounts
+  `staff:admin`; clinic settings read/write `content:write`, exception delete
+  `content:delete`; inbox read `ops:read`, all mutations `ops:inbox`.
+
+### Feature ownership and BFF surface
+
+- `auth`: accept-invitation schema/client/upstream/handler/form/panel,
+  staff login BFF, `requireStaffPermissionPage`, `/staff/denied` redirect
+  behavior. `shared/config/permissions.ts` centralizes permission names;
+  `shared/components/clinic/permission-denied-panel.tsx` renders denied states.
+- `operations`: dashboard, alerts list/detail/acknowledge/resolve, audit trail
+  filters/detail, adaptive `StaffHome`. BFF: `/api/staff/dashboard`,
+  `/api/staff/alerts*`, `/api/staff/audit-log`.
+- `orders`: staff queue/detail, cancel, refund with browser-generated
+  `Idempotency-Key` kept for identical retries and rotated on edit, forwarded
+  unchanged by the BFF (missing/invalid headers rejected before upstream).
+  BFF: `/api/staff/orders*`.
+- `fulfilments`: queue and transitions. BFF: `/api/staff/fulfilments*`.
+- `clients`: roster, create/update, pet panels, medical history read-only,
+  manager-only primary-vet picker/linking (`/api/staff/accounts?role=veterinarian`
+  only with `staff:admin`). BFF: `/api/staff/clients*`, `/api/staff/pets*`.
+- `care` triage additions: appointment requests (status transitions only; no
+  appointment-create UI), intake review/accept (optional existing `clientId`
+  plus at least one pet draft), uploads view/finalise/reject with signed-URL
+  origin validation. BFF: `/api/staff/triage/{appointment-requests,intake,uploads}*`.
+- `staff-accounts`: list/create/edit/roles grant-revoke/resend invitation/
+  deactivate/reactivate, no delete; response `invitationUrl` shown copy-only and
+  never claimed as emailed. BFF: `/api/staff/accounts*`.
+- `clinic-content` admin additions: weekly hours replacement (7 unique
+  weekdays 0-6, `HH:mm`, open before close), exception CRUD (nullable PATCH
+  clears; delete needs `content:delete`), contact flat PATCH fields and known
+  social links. BFF: `/api/staff/settings/clinic/{hours,hour-exceptions,contact}`.
+- `inbox`: channel-agnostic queue and thread with visible-tab single-flight
+  polling, incremental `afterSeq` loading, dedupe/merge by `conversationSeq`,
+  claim/release/close/reply/internal-note actions, `HANDOFF_ALREADY_CLAIMED`
+  refresh handling, closed and read-only states disabling controls. BFF:
+  `/api/staff/inbox/conversations*`.
+
+### Documented API gaps handled without faking behavior
+
+- No per-item GET endpoints for appointment requests, intake submissions, or
+  uploads: triage review/accept panels use only fields returned by list rows.
+- No veterinarian directory endpoint readable by `care:write`: primary-vet
+  linking uses the `staff:admin` staff-accounts list in the BFF/UI and does not
+  relax the upstream `care:write` contract; documented as a policy gate.
+- No appointment-creation endpoint in Phase 5 scope: triage changes request
+  status only and links nowhere to a booking action.
+- Clinic hours/contact reads require `content:write` in the API: the route and
+  nav are hidden/guarded for roles without it (including managers only when
+  they hold it); the restriction is documented, not worked around.
+- Staff invitations do not send email: the API returns `invitationUrl`, shown
+  and copyable in the UI with explicit copy that the frontend does not send
+  email.
+- No staff deletion endpoint: only deactivate/reactivate are exposed.
+- Shared inbox has no realtime socket in Phase 5: polling is the delivered
+  refresh mechanism and stops when the tab is hidden, the conversation closes,
+  or the component unmounts.
+
+### API seed fixture
+
+- Only API repository change: `ruby-veterinary-api/prisma/seed.ts` adds the
+  idempotent `e2e-inbox-fixture` (`Harriet Inbox Fixture`) web-chat
+  conversation, active `handoff` chat session with future expiry, requested
+  handoff, and baseline messages seq 1-3. Re-running `pnpm db:seed` resets this
+  fixture without touching other messaging data. No OpenAPI or handler change.
+- Local-run note: re-run `pnpm db:seed` in `ruby-veterinary-api` to reset the
+  fixture after an E2E run (especially a close step) before rerunning
+  `e2e/staff-operations.spec.ts`. CI's `frontend-e2e` job already seeds before
+  Playwright. No root README/runbook step was required beyond that.
+
+### Tests and verification
+
+- Frontend unit/BFF tests: `tests/unit/staff-operations.test.ts` and
+  `tests/unit/staff-admin.test.ts` cover inbox schemas/merge/afterSeq/perms and
+  conflict passthrough, operations gates/filters, invitation acceptance,
+  orders cancel/refund idempotency/header forwarding, fulfilments, clients/pets
+  and manager-only primary-vet, triage transitions/accept/upload URL safety,
+  staff account schemas/handlers, and clinic hours/exceptions/contact and
+  `content:delete` enforcement.
+- Frontend component tests: `tests/components/staff-operations.test.tsx` cover
+  denied panel, permission-filtered nav and sign-out, adaptive staff home,
+  invitation invalid-link/validation/success, invitation link copy, inbox
+  read-only/closed/claim/reply/note/conflict states, visible polling
+  pause/resume/single-flight/unmount, order refund idempotency reuse/rotation,
+  and read-only order state.
+- Playwright: `e2e/staff-operations.spec.ts` covers veterinarian adaptive
+  landing + BFF/page permission denial and the practice-manager
+  shared-inbox fixture claim -> reply -> internal note -> release -> claim ->
+  close flow, plus `/accept-invitation` invalid-link no-API-call state.
+- Frontend gates: `pnpm lint` clean, `pnpm boundaries` (457 modules, 0
+  violations), `pnpm contract:check` (OpenAPI types match), `pnpm typecheck`
+  clean, `pnpm test` (37 files, 313 tests), `pnpm build` succeeded, and
+  `pnpm exec playwright test --list` lists 25 tests.
+- Local full-stack Playwright (real API with CI-equivalent env, Next dev
+  server, seeded database): `e2e/staff-operations.spec.ts` passed 3/3 and the
+  existing Playwright specs pass in groups (account, care, commerce,
+  public/auth, axe; one emergency-route run hit a transient browser
+  `ERR_NETWORK_IO_SUSPENDED`). Running all 25 tests in one invocation on a fast
+  local machine can exhaust the API's documented auth throttle (10 requests /
+  10 minutes per IP per route): the pre-existing suite already consumes 9
+  `/auth/login` calls and the staff spec adds one login per seeded role (2).
+  In CI, keep the suite serial and either allow the throttle window to expire,
+  restart the API between the owner suite and the staff spec, or shard the
+  staff spec; do not raise the API throttle. Re-run `pnpm db:seed` in
+  `ruby-veterinary-api` to reset the inbox fixture after a staff spec run
+  (CI already seeds before E2E). Local dev startup also requires non-empty
+  `NEWSLETTER_CONFIRM_REDIRECT_URL`, `NEWSLETTER_UNSUBSCRIBE_REDIRECT_URL`,
+  `API_PUBLIC_URL`, `PAYMENT_CALLBACK_URL`, and the DKIM trio when those `.env`
+  keys are blank.
+- API gates: `pnpm db:seed` run repeatedly (idempotent fixture reset),
+  `pnpm lint` clean, `pnpm test -- --runInBand` (53 suites, 315 tests),
+  `pnpm build` passed, `pnpm openapi:export` and `pnpm openapi:check` passed;
+  no OpenAPI/controller diff was produced by this phase. The DKIM trio and
+  URL env overrides above were supplied for export/check and API startup in a
+  shell whose `.env` leaves them blank.

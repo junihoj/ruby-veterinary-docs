@@ -1,8 +1,8 @@
 ﻿# ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** In progress - Phases 0-4 implemented (Foundation, Public site and auth, Account, Commerce, Care)
-> **Date:** 2026-12-25
+> **Status:** In progress - Phases 0-5 implemented (Foundation, Public site and auth, Account, Commerce, Care, Staff operations)
+> **Date:** 2026-12-28
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
 ---
@@ -347,14 +347,40 @@ Before Phase 1 auth ships, the API needs:
   intake upload against real local API and storage (CI full stack), signed-out
   draft handoff, and status edge states/redirects.
 
-### Phase 5 — Staff operations
+### Phase 5 - Staff operations
 
-> Detailed plan: [Phase 5 - Staff Operations Implementation Plan](./phase-5-staff-operations.md).
+> Implemented. See [Phase 5 - Staff Operations Implementation Plan](./phase-5-staff-operations.md).
 
-- Staff login, protected staff shell, permission-aware navigation, denied states.
-- Alerts dashboard, alert detail/acknowledge/resolve, audit trail viewer, orders/refunds, clients and primary-vet linking, intake/appointment triage, staff accounts and clinic settings.
-- Channel-agnostic shared inbox and conversation view: claim, release, close, reply, internal notes.
-- Playwright: staff permission denial and inbox claim flow.
+- Staff-only login (`/staff/login`), public invitation acceptance
+  (`/accept-invitation`), protected `(staff)` shell with permission-filtered
+  navigation, adaptive `/staff` landing (dashboard only with `ops:read`), and
+  `/staff/denied` states; BFF handlers independently enforce permissions.
+- Operations: alert list/detail with acknowledge/resolve, audit trail filters,
+  and an adaptive home that renders only API-returned counts.
+- Orders/fulfilments: staff order queue/detail, cancel, refund with
+  browser-side `Idempotency-Key` reuse/rotation and BFF header validation, and
+  fulfilment queue transitions.
+- Clients/pets: roster, create/update, read-only medical history, and a
+  manager-only (`staff:admin`) primary-vet picker/linker.
+- Triage: appointment-request status transitions, intake review/accept with a
+  pet draft, and upload view/finalise/reject; list-row-only panels document the
+  missing per-item GET endpoints.
+- Staff accounts: create/edit/roles/resend/deactivate/reactivate with
+  copyable API `invitationUrl` (no emailed claim, no delete); clinic settings
+  for weekly hours, exceptions, and flat contact PATCH with
+  `content:write`/`content:delete` gates.
+- Channel-agnostic shared inbox with visible-tab single-flight polling,
+  incremental `afterSeq` message merge/dedupe by `conversationSeq`, claim/
+  release/close/reply/internal-note actions, and closed/read-only states.
+- Documented gaps: no appointment-create UI, no staff delete, clinic settings
+  read requires `content:write`, primary-vet linking keeps upstream
+  `care:write` while gating UI/BFF on `staff:admin`, and triage uses inline
+  list-row detail because no per-item GET exists.
+- Playwright: `e2e/staff-operations.spec.ts` covers veterinarian permission
+  denial/adaptive landing and the practice-manager seeded inbox fixture flow
+  plus `/accept-invitation` invalid-link state. The API seed owns the
+  idempotent `e2e-inbox-fixture`; re-run `pnpm db:seed` locally to reset it
+  (CI seeds before E2E).
 
 ### Phase 6 — Staff clinical, catalog and content
 
