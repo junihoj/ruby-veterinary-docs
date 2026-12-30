@@ -6,7 +6,7 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Planned
+> **Status:** Implemented
 >
 > **Owner:** Frontend / Platform
 >
@@ -1411,7 +1411,101 @@ fixtures; no mocked endpoints.
 
 ## 13. Implementation and verification summary
 
-Not yet implemented. This section will be completed with delivered routes,
-feature/BFF surface, documented gaps, companion API and seed changes, and
-verification results (frontend/API/docs gates, Playwright outcomes) when
-Phase 6 is delivered.
+Implemented on 2026-12-30 against the companion API changes and the existing
+staff shell.
+
+### Delivered routes and pages
+
+- `/staff/prescriptions` and `/staff/prescriptions/[id]` (`rx:review`).
+- `/staff/catalog`, `/staff/catalog/new`, `/staff/catalog/[id]`,
+  `/staff/catalog/categories`, and `/staff/catalog/facets` (`catalog:write`;
+  `catalog:publish` and `catalog:restore` sub-permissions passed from the
+  server session and enforced independently by BFF handlers).
+- `/staff/publishing`, `/staff/publishing/new`, `/staff/publishing/[id]`,
+  `/staff/publishing/taxonomy`, and `/staff/publishing/newsletter`
+  (`content:write`; `content:publish`/`content:delete` sub-permissions).
+- `/staff/content/services`, `/staff/content/services/[id]`,
+  `/staff/content/staff-profiles`, `/staff/content/staff-profiles/[id]`, and
+  `/staff/content/documents` (`content:write`; publish/delete sub-permissions;
+  the staff-profile page passes `staff:admin` for the manager account picker).
+- `/staff/staff-accounts` extended with the profile picker/set/clear control;
+  `/staff/settings/clinic` unchanged.
+- Staff navigation adds Clinical, Catalogue, and Content groups filtered by
+  session permissions; `/staff` adaptive shortcuts include the new workspaces.
+
+### Delivered feature and BFF surface
+
+- `features/prescriptions`: strict schemas/idempotency helpers, queue/detail/
+  audit/decision BFF handlers under `/api/staff/prescriptions*`, veterinarian
+  decision form with browser Idempotency-Key reuse/rotation, error mapping for
+  `PRESCRIBER_REQUIRED`/`STATE_CONFLICT`/`IDEMPOTENCY_CONFLICT`, explicit audit
+  refresh with known-action labels and escaped details, and optional order/pet/
+  medical-history enrichment using existing staff BFF routes only when the
+  session holds the required permission.
+- `features/catalog-admin`: product list/sellability report, draft create shell,
+  product workspace with overview edit, status actions/blockers, variants and
+  stock ledger, whole-array options editor, media manager, composite slots and
+  slot options, grouped members, download files, facets, categories, and all
+  `/api/staff/catalog/**` BFF handlers. Create/update schemas reject `published`
+  and legacy variant fields; lifecycle routes use `catalog:write`,
+  `catalog:publish`, and `catalog:restore` respectively.
+- `features/publishing-admin`: staff article list/create/edit without a status
+  field, dedicated status/delete actions, image manager, redirects panel from
+  public redirects filtered to the current slug, taxonomy manager with query
+  reassignment on delete, newsletter list/counts/filter export, and all
+  `/api/staff/publishing/**` BFF handlers including raw CSV passthrough.
+- `features/clinic-content`: admin services, staff profiles/photos, documents/
+  versions (presign -> PUT -> register/replace, publish/unpublish) and all
+  `/api/staff/content/**` BFF handlers; shared `AdminImageManager` for service
+  images and staff photos.
+- `features/staff-accounts`: `staffProfileId` validated as `stf_`/`null` in
+  PATCH, and the profile link/unlink editor using the existing account PATCH
+  route with the staff-profiles BFF list.
+- Shared: `shared/config/permissions.ts` additions and
+  `shared/lib/signed-upload.ts` generic XHR presigned-PUT helper (care upload
+  now re-exports it; care tests remain green).
+
+### Documented gaps preserved
+
+- Prescription audit/decisions never fabricate clinical history or prescriber
+  names; missing enrichment is omitted with copy. Queue has no counts/realtime.
+- No product delete, variant delete (deactivate only), stock-movement reversal,
+  or download-file verification; options replacement is whole-array and
+  `VARIANT_OPTIONS_IN_USE` is surfaced. Articles expose no admin slug-history
+  field or cover picker beyond the advanced `coverObjectKey` input. Newsletter
+  has no subscriber mutations or CSV preview; service/staff-profile archive is
+  an unpublish alias with no restore; documents have no per-item GET or list
+  filters; non-managers receive a validated `usr_` input for staff profile
+  creation rather than an invented directory.
+
+### Companion API and seed
+
+- `GET /api/v1/prescriptions/{id}/audit` under `rx:review` (newest-first,
+  existing append-only `pharmacy.rx_audit_log`, read never appends).
+- Article `PATCH` rejects `status`; `POST /articles/{id}/archive|restore`
+  added under `content:publish`; service/staff-profile/document create/update
+  reject `published`; document `publish|unpublish` added under
+  `content:publish`; product create/update reject `published` and create always
+  starts as a draft; OpenAPI and docs synced with no database migration.
+- `ruby-veterinary-api/prisma/seed.ts` owns the idempotent
+  `seed:e2e-rx-fixture` pending request on its stable order; re-seeding reuses
+  a pending fixture request or creates a fresh one after approval without
+  updating/deleting append-only pharmacy rows.
+
+### Verification
+
+- API: `pnpm lint`, `pnpm test -- --runInBand` (53 suites, 315 tests),
+  `pnpm build`, `pnpm openapi:sync`, `pnpm openapi:export`,
+  `pnpm openapi:check`, `pnpm openapi:lint`, and full
+  `pnpm test:e2e -- --runInBand` (21 suites, 255 tests) passed. Seed run twice
+  reused the pending fixture; after approving the fixture, `pnpm db:seed`
+  created a fresh pending request on the same order leaving prior decisions and
+  audit rows intact.
+- Frontend: `pnpm contract:sync` (no drift), `pnpm contract:check`,
+  `pnpm lint`, `pnpm boundaries`, `pnpm typecheck`, `pnpm build`, and
+  `pnpm test -- --maxWorkers=2` (42 files, 366 tests) passed.
+- Playwright: `e2e/staff-clinical.spec.ts` ran locally against the real API
+  and seed with storageState per role: 3 passed (veterinarian approval plus
+  refreshed audit, manager workspace/read-only Rx smoke, veterinarian catalog
+  denial and content draft/no publish controls); `pnpm db:seed` after the run
+  produced a fresh pending Rx fixture request.

@@ -6,13 +6,13 @@
 >
 > **Version:** 1.0.0
 >
-> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, Phase 3 Commerce, Phase 4 Care, and Phase 5 Staff Operations)
+> **Status:** Implemented (Phase 0 Foundation, Phase 1 Public Site and Auth, Phase 2 Account, Phase 3 Commerce, Phase 4 Care, Phase 5 Staff Operations, and Phase 6 Staff Clinical, Catalog and Content)
 >
 > **Owner:** Frontend / Platform
 >
 > **Classification:** Architecture
 >
-> **Last updated:** 2026-12-25
+> **Last updated:** 2026-12-30
 
 ---
 
@@ -286,15 +286,20 @@ authentication or authorization decisions.
 - Playwright and axe cover the public/auth flow (Phase 1), the account area
   (Phase 2), the commerce journey (Phase 3), the care journey (Phase 4:
   appointments, signed-in direct-to-storage intake upload, draft handoff and
-  intake status edge states), and staff operations (Phase 5:
+  intake status edge states), staff operations (Phase 5:
   `e2e/staff-operations.spec.ts` for staff permission denial/adaptive landing,
   the seeded shared-inbox claim/reply/note/release/close flow, and the
-  invitation invalid-link state) against the real local API stack in the root
-  `frontend-e2e` CI job (mock payment provider + signed webhook + SeaweedFS
-  storage origin). The CI seed step sets `CORS_ORIGINS` so SeaweedFS applies
-  bucket-level CORS for browser uploads before the API starts and seeds the
-  idempotent `e2e-inbox-fixture`; re-run `pnpm db:seed` in
-  `ruby-veterinary-api` to reset that fixture locally after a run.
+  invitation invalid-link state), and staff clinical/catalog/content (Phase 6:
+  `e2e/staff-clinical.spec.ts` for veterinarian prescription approval with
+  refreshed audit history plus manager/veterinarian permission smokes) against
+  the real local API stack in the root `frontend-e2e` CI job (mock payment
+  provider + signed webhook + SeaweedFS storage origin). The CI seed step sets
+  `CORS_ORIGINS` so SeaweedFS applies bucket-level CORS for browser uploads
+  before the API starts and seeds the idempotent `e2e-inbox-fixture` and the
+  pending `seed:e2e-rx-fixture`. Re-run `pnpm db:seed` in `ruby-veterinary-api`
+  to reset those fixtures locally after a run; re-seeding never mutates the
+  append-only pharmacy decision/audit tables and creates a fresh pending Rx
+  fixture request when the previous one was decided.
 
 ---
 
@@ -512,6 +517,88 @@ authentication or authorization decisions.
   invalid-link state. Run `pnpm db:seed` in `ruby-veterinary-api` locally to
   reset the fixture; CI seeds before E2E.
 - See [Phase 5 - Staff Operations Implementation Plan](./phase-5-staff-operations.md).
+
+---
+
+## 10.6 Phase 6 staff clinical, catalog and content
+
+- Feature ownership:
+  - `prescriptions` owns the review queue, detail, veterinarian decision forms,
+    browser idempotency intent helper, optional order/pet/history enrichment,
+    audit trail panel, and `/api/staff/prescriptions*` BFF handlers/schemas.
+  - `catalog-admin` owns product list/sellability report, create shell, product
+    workspace (overview, variants/stock, options, media, structures, download
+    files, facets), category and facet managers, and
+    `/api/staff/catalog/**` BFF handlers/schemas.
+  - `publishing-admin` owns staff articles, article images, status actions,
+    redirects panel, article taxonomy, newsletter list/counts/CSV export, and
+    `/api/staff/publishing/**` BFF handlers/schemas.
+  - `clinic-content` extends its admin modules for services, staff
+    profiles/photos, and documents/versions with `/api/staff/content/**` BFF
+    handlers; `staff-accounts` adds the profile link/unlink editor calling the
+    existing staff-accounts PATCH route and the staff-profiles BFF list.
+  - `shared/config/permissions.ts` adds `rx:review`, `catalog:write`,
+    `catalog:publish`, `catalog:restore`, and `content:publish`; staff navigation
+    adds Clinical, Catalogue, and Content groups filtered from session
+    permissions.
+- Routes: `/staff/prescriptions`, `/staff/prescriptions/[id]`, `/staff/catalog`,
+  `/staff/catalog/new`, `/staff/catalog/[id]`, `/staff/catalog/categories`,
+  `/staff/catalog/facets`, `/staff/publishing`, `/staff/publishing/new`,
+  `/staff/publishing/[id]`, `/staff/publishing/taxonomy`,
+  `/staff/publishing/newsletter`, `/staff/content/services`,
+  `/staff/content/services/[id]`, `/staff/content/staff-profiles`,
+  `/staff/content/staff-profiles/[id]`, and `/staff/content/documents`. Each
+  page calls `requireStaffPermissionPage` and passes sub-permissions
+  (`catalog:publish`, `catalog:restore`, `content:publish`, `content:delete`,
+  veterinarian role) into client components; BFF handlers re-check every
+  permission independently before upstream calls.
+- Prescription flow: `GET /api/staff/prescriptions` and
+  `/api/staff/prescriptions/[id]/audit` preserve cursor metadata; decision BFF
+  routes require CSRF, strict approve/reject/query bodies, and a validated
+  non-empty `Idempotency-Key` forwarded unchanged. The browser reuses one
+  Idempotency-Key for identical retries, rotates it on field/decision edits or
+  new intents, refreshes detail and audit after success or state conflict, and
+  maps `PRESCRIBER_REQUIRED`, `STATE_CONFLICT`, and `IDEMPOTENCY_CONFLICT`
+  inline. Audit reads are explicit-refresh only; known actions are labelled and
+  unknown actions render raw. Enrichment calls existing staff order/pet/history
+  BFF routes only when the session holds the permission and omits failed or
+  denied sections without blocking primary detail.
+- Catalog/publishing/admin-content mutations never send status/published
+  through create/update: lifecycle changes use dedicated routes under
+  `catalog:publish`/`catalog:restore` and `content:publish`. Publish blockers
+  and gate errors (`PRODUCT_NOT_SELLABLE`, `INVALID_CATALOG_TRANSITION`,
+  `MEDIA_NOT_READY`, `MEDIA_ALT_TEXT_REQUIRED`, state conflicts) are rendered
+  from API responses. Article PATCH rejects `status`; articles add
+  archive/restore, and documents add publish/unpublish in the companion API.
+  Article slug history is presented honestly from public
+  `GET /articles/redirects` filtered to the current slug with an explicit gap
+  note for non-published articles.
+- Upload and CSV patterns: `shared/lib/signed-upload.ts` provides the generic
+  XHR presigned-PUT helper (`putFileToSignedUrl`, progress, abort/error classes)
+  used by care history uploads, catalog media/download files, article images,
+  and clinic content images/documents. BFF handlers validate returned upload
+  URLs with `isAllowedStorageUrl` and never expose tokens to the browser.
+  Newsletter export is a raw BFF passthrough that verifies upstream
+  `text/csv`, sets `Content-Disposition: attachment;
+  filename="newsletter-subscribers.csv"` and `no-store`, and returns JSON
+  error envelopes on failure; the client downloads a blob with a safe filename
+  and never logs emails or CSV content.
+- Companion API/OpenAPI and seed: the generated contract adds prescription audit,
+  article archive/restore, document publish/unpublish, removes
+  `status`/`published` from the hardened write DTOs, and was synced through
+  `pnpm openapi:sync` and `pnpm contract:sync`/`contract:check`. The API seed
+  owns the idempotent pending prescription fixture on a deterministic order
+  without touching append-only pharmacy rows; re-running `pnpm db:seed` after
+  an approval creates a fresh pending fixture request.
+- Tests: Vitest/MSW unit suites cover schemas, BFF permission/CSRF/idempotency,
+  upload URL validation, CSV passthrough/error mapping, redirect filtering,
+  filename derivation, and staff profile-link validation; RTL suites cover
+  role-filtered nav/home, prescription decision idempotency and audit labelling,
+  enrichment omission, catalog status/blockers, publishing redirects and
+  newsletter export, and clinic staff-profile picker modes. Playwright
+  `e2e/staff-clinical.spec.ts` passed locally against the real API/seed (3
+  tests) and re-seed verification created a fresh pending fixture request.
+- See [Phase 6 - Staff Clinical, Catalog and Content Implementation Plan](./phase-6-staff-clinical-catalog-content.md).
 
 ---
 

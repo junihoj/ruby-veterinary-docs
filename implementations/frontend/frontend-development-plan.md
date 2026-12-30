@@ -1,8 +1,8 @@
 ﻿# ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** In progress - Phases 0-5 implemented (Foundation, Public site and auth, Account, Commerce, Care, Staff operations)
-> **Date:** 2026-12-28
+> **Status:** In progress - Phases 0-6 implemented (Foundation, Public site and auth, Account, Commerce, Care, Staff operations, Staff clinical/catalog/content)
+> **Date:** 2026-12-30
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
 ---
@@ -384,13 +384,49 @@ Before Phase 1 auth ships, the API needs:
 
 ### Phase 6 - Staff clinical, catalog and content
 
-> Detailed plan: [Phase 6 - Staff Clinical, Catalog and Content Implementation Plan](./phase-6-staff-clinical-catalog-content.md).
+> Implemented. See [Phase 6 - Staff Clinical, Catalog and Content Implementation Plan](./phase-6-staff-clinical-catalog-content.md).
 
-- Prescription review queue, detail, approve/reject/query decisions, state conflicts, audit trail; `PRESCRIBER_REQUIRED` handling.
-- Catalog onboarding for all seven sellable shapes: products, variants, options, stock ledger, media, categories, facets, composite slots, grouped members, download files, publish/unpublish/archive/restore, sellability blockers.
-- Article editor with slug history, publish/unpublish/archive, staff profile management.
-- Newsletter subscribers list, filters, counts, CSV export.
-- Playwright: staff Rx approve against real local API.
+- Prescriptions: review queue and detail (`rx:review`), optional order/pet/history
+  enrichment via existing staff BFF routes with honest omission on failure,
+  veterinarian-only approve/reject/query decisions with browser-generated
+  `Idempotency-Key` reuse/rotation and BFF header validation, state/role
+  conflicts inline (`PRESCRIBER_REQUIRED`, `STATE_CONFLICT`,
+  `IDEMPOTENCY_CONFLICT`), refreshed audit trail from the new
+  `GET /prescriptions/{id}/audit` endpoint (explicit Refresh only, known action
+  labels with raw fallback, escaped details JSON).
+- Catalog admin: product list filters and sellability report, draft create
+  shell, product workspace with shell edit, status actions and blockers,
+  variants/stock adjustments/movements, options replacement, media
+  upload/confirm/metadata/delete, composite slots and slot options, grouped
+  members, download files (no verify endpoint), product facets, category and
+  facet managers. create/update never send `published`.
+- Publishing and newsletter admin: staff article list, create/edit form without
+  a status field, status actions (publish/unpublish/archive/restore), delete for
+  never-published articles, image manager, honest slug-redirects panel from the
+  public redirects endpoint filtered to the current slug, taxonomy CRUD with
+  reassignment, newsletter subscriber filters/counts and audited CSV export
+  passthrough.
+- Clinic content and staff accounts: admin services, staff profiles/photos,
+  documents with presign -> PUT -> register, metadata edit, replace, versions,
+  publish/unpublish and delete; staff-account profile link/unlink via existing
+  `PATCH /api/staff/accounts/{id}` with a `stf_` validated picker.
+- Companion API changes implemented with no migration: prescription audit read;
+  content publish permission hardening (article `status` removal plus
+  archive/restore, service/staff-profile/document `published` removal and
+  document publish/unpublish); product `published` removal from create/update.
+- Documented gaps: no product/variant delete (deactivate only), no download-file
+  verification, no admin slug-history endpoint, no article cover picker beyond
+  the advanced `coverObjectKey` field, no newsletter subscriber mutations or CSV
+  preview, no service/staff-profile archived state/restore, no document per-item
+  GET or filters, and no staff directory available to non-manager content
+  writers (non-managers enter a validated `usr_` ID).
+- Playwright: `e2e/staff-clinical.spec.ts` signs in once per role via saved
+  storage state, approves the seeded pending prescription fixture as the
+  veterinarian with refreshed audit assertions, and runs permission smokes for
+  the manager and veterinarian. The API seed owns the idempotent
+  `seed:e2e-rx-fixture` pending request on its fixture order; re-run
+  `pnpm db:seed` locally to create a fresh pending request after approval
+  without touching append-only decisions/audit rows.
 
 ### Phase 7 — Chat refactor and polish
 
