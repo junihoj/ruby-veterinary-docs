@@ -64,16 +64,16 @@ matrix below is the accurate coverage.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| POST | `/api/v1/admin/products` | `catalog:write` | Draft shell (no variants) |
+| POST | `/api/v1/admin/products` | `catalog:write` | Draft shell (no variants); always starts `published: false`, `catalogStatus: draft`; `published` input rejected |
 | GET | `/api/v1/admin/products` | `catalog:write` | Drafts, filters, blocker counts |
 | GET | `/api/v1/admin/products/sellability-report` | `catalog:write` | Read-only published debt report |
 | GET | `/api/v1/admin/products/{id}` | `catalog:write` | Full detail + blockers |
-| PATCH | `/api/v1/admin/products/{id}` | `catalog:write` | Partial update; stock writes ledger |
-| POST | `/api/v1/admin/products/{id}/submit-review` | `catalog:write` | `draft → in_review` |
-| POST | `/api/v1/admin/products/{id}/publish` | `catalog:publish` | Checklist gate |
-| POST | `/api/v1/admin/products/{id}/unpublish` | `catalog:publish` | `published → draft` |
-| POST | `/api/v1/admin/products/{id}/archive` | `catalog:publish` | `→ archived` |
-| POST | `/api/v1/admin/products/{id}/restore` | `catalog:restore` | `archived → draft` |
+| PATCH | `/api/v1/admin/products/{id}` | `catalog:write` | Partial shell update only; no `published` alias/status transition |
+| POST | `/api/v1/admin/products/{id}/submit-review` | `catalog:write` | `draft → in_review` (already `in_review` no-op) |
+| POST | `/api/v1/admin/products/{id}/publish` | `catalog:publish` | Checklist gate; already published returns `{ product, blockers: [] }` |
+| POST | `/api/v1/admin/products/{id}/unpublish` | `catalog:publish` | `published → draft` only |
+| POST | `/api/v1/admin/products/{id}/archive` | `catalog:publish` | Any non-archived state `→ archived`; already archived no-op |
+| POST | `/api/v1/admin/products/{id}/restore` | `catalog:restore` | `archived → draft` only |
 
 ## Variants, options, stock
 
@@ -129,9 +129,17 @@ draft ──submit-review──▶ in_review ──publish──▶ published �
 ```
 
 - `CATALOG_REVIEW_REQUIRED=false` by default: `draft → published` is allowed.
-- `CATALOG_REVIEW_REQUIRED=true`: `submit-review` first.
+- `CATALOG_REVIEW_REQUIRED=true`: `submit-review` first; publishing from
+  `draft` returns `409 INVALID_CATALOG_TRANSITION` (no separate
+  `CATALOG_REVIEW_REQUIRED` error code).
+- Publishing an archived product returns `409 INVALID_CATALOG_TRANSITION`;
+  restore first. Unpublishing a non-published product returns `409`;
+  publishing an already published product is an idempotent no-op.
 - Publish runs the sellability checklist and returns
   `422 PRODUCT_NOT_SELLABLE` with `details[]` blocker codes.
+- `POST /admin/products` and `PATCH /admin/products/{id}` reject `published`
+  (`400 VALIDATION_FAILED`); all status changes go through the dedicated
+  workflow endpoints and their permissions.
 - The checklist runs only on publish/re-publish transitions. Routine edits to
   a published product (price, stock, copy, media) are not blocked by unrelated
   checklist gaps; the read-only `sellability-report` shows the debt.

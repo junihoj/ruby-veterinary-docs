@@ -190,8 +190,11 @@ The one-current-primary-vet-per-pet partial unique index is the pharmacy guardra
 | `GET` | `/api/v1/articles/redirects` | Public | Cacheable deterministic `oldSlug -> canonicalSlug` mappings for published articles; registered before `/articles/:slug` |
 | `GET` | `/api/v1/articles/:slug` | Public | Current published article (`200` envelope); historical published slug returns raw `301 { canonicalSlug }` with `Location: /api/v1/articles/{canonicalSlug}`; otherwise `404` |
 | `POST` | `/api/v1/articles` | Staff (`content:write`) | Create draft; slug checked against current and historical slugs |
-| `PATCH` | `/api/v1/articles/:id` | Staff (`content:write`) | Edit; carries meta title, description, slug, status; a changed slug records history in the same transaction |
-| `POST` | `/api/v1/articles/:id/publish` | Staff (`content:write`) | Publish; raises `ArticlePublished` exactly once |
+| `PATCH` | `/api/v1/articles/:id` | Staff (`content:write`) | Edit content and metadata (title, excerpt, body, cover, category, tags, author, related, SEO); no `status` field; a changed slug records history in the same transaction |
+| `POST` | `/api/v1/articles/:id/publish` | Staff (`content:publish`) | `draft -> published`; runs the publish gate and raises `ArticlePublished` exactly once; already published is a no-op; archived returns `409 STATE_CONFLICT` |
+| `POST` | `/api/v1/articles/:id/unpublish` | Staff (`content:publish`) | `published -> draft`; raises `ArticleUnpublished` with reason `draft`; draft is a no-op; archived returns `409 STATE_CONFLICT` |
+| `POST` | `/api/v1/articles/:id/archive` | Staff (`content:publish`) | `draft|published -> archived`; raises `ArticleUnpublished` with reason `archived` only when leaving published; archived is a no-op |
+| `POST` | `/api/v1/articles/:id/restore` | Staff (`content:publish`) | `archived -> draft`; never auto-publishes; draft is a no-op; published returns `409 STATE_CONFLICT` |
 | `DELETE` | `/api/v1/admin/articles/:id` | Staff (`content:delete`) | Hard-delete only never-published (`publishedAt === null`) drafts; published/archived return `409 ARTICLE_PUBLISHED`; audited |
 | `GET` | `/api/v1/admin/articles` | Staff (`content:write`) | Draft read: every status, `q` over title/slug, `updated_at desc` |
 | `GET` | `/api/v1/admin/articles/:id` | Staff (`content:write`) | Staff detail including drafts and archives |
@@ -209,7 +212,7 @@ The one-current-primary-vet-per-pet partial unique index is the pharmacy guardra
 
 Articles are authored by a staff profile: an optional `authorProfileId` must reference a published profile; when omitted the acting user's published profile is used, otherwise the byline is `null`. `relatedArticleIds` replaces the explicit relation set; public detail filters those relations to published articles and, when none remain, falls back to the latest three published articles in the same category.
 
-Publishing is idempotent: `published_at` is set on the first publish and never moves, and a repeated publish raises no second event. `PATCH` with `status: published` uses the same publish path; moving a published article to `draft` or `archived` raises `ArticleUnpublished`. Slugs remain editable after publish: every changed slug is stored in `publishing.article_slug_history` (globally unique) in the update transaction. New/updated slugs collide against current article slugs and other articles' history with `400 VALIDATION_FAILED`; reclaiming the same article's own historical slug removes that history row. Historical slugs for published articles return raw `301 { canonicalSlug }` with `Location: /api/v1/articles/{canonicalSlug}`; historical slugs for draft/archived articles remain `404`. The `301` intentionally bypasses the success envelope; the `200` path keeps it. `GET /articles/redirects` returns published old→current mappings only, excluding self/stale rows, and is cacheable.
+Publishing is idempotent: `published_at` is set on the first publish and never moves, and a repeated publish raises no second event. Only the dedicated `publish`, `unpublish`, `archive`, and `restore` endpoints change lifecycle state (all require `content:publish`); `PATCH` rejects `status` (`400 VALIDATION_FAILED`). Archiving a published article raises `ArticleUnpublished` with reason `archived`; restoring an archived article always lands in `draft` and preserves slug history. Slugs remain editable after publish: every changed slug is stored in `publishing.article_slug_history` (globally unique) in the update transaction. New/updated slugs collide against current article slugs and other articles' history with `400 VALIDATION_FAILED`; reclaiming the same article's own historical slug removes that history row. Historical slugs for published articles return raw `301 { canonicalSlug }` with `Location: /api/v1/articles/{canonicalSlug}`; historical slugs for draft/archived articles remain `404`. The `301` intentionally bypasses the success envelope; the `200` path keeps it. `GET /articles/redirects` returns published old→current mappings only, excluding self/stale rows, and is cacheable.
 
 Newsletter capture is double opt-in (M9): new and reactivated addresses are stored `pending` with `consented_at` set and receive a signed confirmation link. Duplicate submissions return a neutral `201` without revealing subscriber state; unsubscribed addresses return to `pending` and must confirm again. Confirmation moves `pending` → `confirmed` and raises `NewsletterSubscribed` only on the real transition. Confirmation and unsubscribe links are single-purpose, HMAC-signed, expiring, and rejected when tampered or used for the wrong purpose; GET links redirect to the configured front-end pages, including neutral redirects for invalid tokens. Unsubscribe also supports RFC 8058 one-click POST with `List-Unsubscribe` headers and immediately upserts the Notifications marketing suppression.
 
@@ -245,12 +248,13 @@ Subscriptions are physical `simple`/`variable` only (anything else `422`); an in
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | `GET` | `/api/v1/prescriptions/queue` | Staff (`rx:review`) | Review queue |
-| `GET` | `/api/v1/prescriptions/:id` | Staff (`rx:review`) | Request with patient history and prescriber context |
+| `GET` | `/api/v1/prescriptions/:id` | Staff (`rx:review`) | Request with patient history and prescriber context; appends a `viewed` audit row |
+| `GET` | `/api/v1/prescriptions/:id/audit?limit=&cursor=` | Staff (`rx:review`) | Read-only audit trail newest-first (`createdAt desc, id desc`), cursor paginated; never appends a row. Fields: `id`, `prescriptionRequestId`, `actorUserId`, `action`, `details`, `requestId`, `createdAt`; known actions are `viewed`, `decision_recorded`, `queue_claimed`, `exported`, `client_responded` |
 | `POST` | `/api/v1/prescriptions/:id/approve` | Staff (`rx:review`) | Approve; raises `PrescriptionApproved`, writes audit row |
 | `POST` | `/api/v1/prescriptions/:id/reject` | Staff (`rx:review`) | Reject with reason |
 | `POST` | `/api/v1/prescriptions/:id/query` | Staff (`rx:review`) | Request more information |
 
-Owner-facing status is read-only through `GET /orders/:id`. The decision endpoint is the only place an Rx order can be released, and it always writes the append-only audit trail (ADR-0012).
+Owner-facing status is read-only through `GET /orders/:id`. The decision endpoint is the only place an Rx order can be released, and it always writes the append-only audit trail (ADR-0012). The audit endpoint reads the same append-only `pharmacy.rx_audit_log` table without appending; detail reads still append `viewed`.
 
 Pharmacy rules:
 
@@ -549,17 +553,21 @@ granted later without code changes.
 | GET | `/api/v1/admin/products` | `catalog:write` | Drafts, filters, `blockerCount` |
 | GET | `/api/v1/admin/products/sellability-report` | `catalog:write` | Read-only published debt report |
 | GET | `/api/v1/admin/products/{id}` | `catalog:write` | Full detail + blockers |
-| POST | `/api/v1/admin/products/{id}/submit-review` | `catalog:write` | `draft → in_review` |
-| POST | `/api/v1/admin/products/{id}/publish` | `catalog:publish` | Checklist gate; `422 PRODUCT_NOT_SELLABLE` |
-| POST | `/api/v1/admin/products/{id}/unpublish` | `catalog:publish` | `published → draft` |
-| POST | `/api/v1/admin/products/{id}/archive` | `catalog:publish` | `→ archived` |
-| POST | `/api/v1/admin/products/{id}/restore` | `catalog:restore` | `archived → draft`; admin-only |
+| POST | `/api/v1/admin/products` | `catalog:write` | Create always starts as a draft (`published: false`, `catalogStatus: draft`); `published` is rejected (`400 VALIDATION_FAILED`); returns `ProductDetailDto` |
+| PATCH | `/api/v1/admin/products/{id}` | `catalog:write` | Edit shell fields only; no `published` alias or status transition (`400 VALIDATION_FAILED`); returns `ProductDetailDto` |
+| POST | `/api/v1/admin/products/{id}/submit-review` | `catalog:write` | `draft → in_review`; already `in_review` is a no-op; other states `409 INVALID_CATALOG_TRANSITION` |
+| POST | `/api/v1/admin/products/{id}/publish` | `catalog:publish` | Already published returns `{ product, blockers: [] }`; archived and (when review is required) draft return `409 INVALID_CATALOG_TRANSITION`; checklist failure returns `422 PRODUCT_NOT_SELLABLE`; otherwise publishes |
+| POST | `/api/v1/admin/products/{id}/unpublish` | `catalog:publish` | `published → draft`; any other state `409 INVALID_CATALOG_TRANSITION` |
+| POST | `/api/v1/admin/products/{id}/archive` | `catalog:publish` | Any non-archived state `→ archived`; already archived is a no-op |
+| POST | `/api/v1/admin/products/{id}/restore` | `catalog:restore` | `archived → draft`; any other state `409 INVALID_CATALOG_TRANSITION` |
 
 `CATALOG_REVIEW_REQUIRED` (default `false`) controls whether `draft` must pass
-through `in_review` before publish. The checklist runs only on publish/re-publish
-transitions; routine edits to a published product are not blocked by unrelated
-checklist gaps. Publish blockers are returned in `error.details[]` with stable
-`code`/`field`/`issue` members.
+through `in_review` before publish; when it does, publishing from `draft`
+returns `409 INVALID_CATALOG_TRANSITION` (there is no separate
+`CATALOG_REVIEW_REQUIRED` error code). The checklist runs only on
+publish/re-publish transitions; routine edits to a published product are not
+blocked by unrelated checklist gaps. Publish blockers are returned in
+`error.details[]` with stable `code`/`field`/`issue` members.
 
 ## Variants, options, stock, media, structures
 
@@ -651,16 +659,19 @@ Public reads keep their existing paths and cache headers.
 
 | Permission | practice_manager | receptionist | veterinarian | vet_technician |
 |---|---|---|---|---|
-| `content:write` | ✓ | — | ✓ | ? |
+| `content:write` | ✓ | — | ✓ | ✓ |
 | `content:publish` | ✓ | — | — | — |
 | `content:delete` | ✓ | — | — | — |
 | `staff:admin` | ✓ | — | — | — |
 | `audit:read` | ✓ | — | — | — |
 
-`content:write` covers create/edit and owner media upload/confirm.
-`content:publish` covers publish/unpublish/archive. `content:delete` covers
-deletes. Neither is implied by `content:write`. `staff:admin` gates every
-`/admin/staff-accounts*` route. Media endpoints use the owner—s permission.
+`content:write` covers create/edit, owner media upload/confirm, and newsletter
+list/export. `content:publish` covers publish/unpublish/archive/restore.
+`content:delete` covers deletes. Neither is implied by `content:write`.
+`staff:admin` gates every `/admin/staff-accounts*` route. Media endpoints use
+the owner's permission. `rx:review` is held by `practice_manager` and
+`veterinarian`; prescription decisions additionally require the veterinarian
+role (`403 PRESCRIBER_REQUIRED`).
 
 ## Clinic content admin (`content:write` / `content:publish` / `content:delete`)
 - `GET/POST/PATCH /admin/services`, `/admin/services/{id}`
@@ -674,6 +685,15 @@ deletes. Neither is implied by `content:write`. `staff:admin` gates every
 - `GET/PATCH /admin/clinic/contact`
 - `GET/POST/PATCH/DELETE /admin/documents`, `POST /admin/documents/presign`,
   `POST /admin/documents/{id}/replace`, `GET /admin/documents/{id}/versions`
+- `POST /admin/documents/{id}/publish|unpublish`
+
+Create/update DTOs for services, staff profiles, and documents accept no
+`published` field (`400 VALIDATION_FAILED`); new documents always start
+unpublished. `POST /admin/services/{id}/archive` and
+`POST /admin/staff-profiles/{id}/archive` are unpublish aliases with no archived
+state or restore endpoint. Document publish/unpublish are idempotent, audited,
+and return the full admin document; replacing a document file preserves its
+publication state.
 
 ## Owner-local media
 - Product (`catalog:write`): `POST /admin/products/{id}/media/request-upload`,

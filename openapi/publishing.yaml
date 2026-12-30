@@ -353,13 +353,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelopeResponse"
         "403":
-          description: STAFF_ONLY — missing content:publish.
+          description: STAFF_ONLY - missing content:publish.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelopeResponse"
         "404":
-          description: RESOURCE_NOT_FOUND — unknown article.
+          description: RESOURCE_NOT_FOUND - unknown article.
           content:
             application/json:
               schema:
@@ -373,6 +373,122 @@ paths:
       security:
         - bearerAuth: []
       summary: Move a published article back to draft
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:publish
+  /articles/{id}/archive:
+    post:
+      operationId: archiveArticle
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Archived (idempotent).
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY - missing content:publish.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND - unknown article.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Archive an article (idempotent); leaves public reads
+      tags:
+        - Publishing
+      x-required-permissions:
+        - content:publish
+  /articles/{id}/restore:
+    post:
+      operationId: restoreArticle
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Restored to draft (idempotent on draft).
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ArticleDetailResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY - missing content:publish.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND - unknown article.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "409":
+          description: STATE_CONFLICT - a published article cannot be restored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Restore an archived article to draft (never auto-publishes)
       tags:
         - Publishing
       x-required-permissions:
@@ -4767,6 +4883,33 @@ components:
         - createdAt
         - pet
         - decisions
+    PrescriptionAuditEntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        actorUserId:
+          type: string
+        action:
+          type: string
+          description: "Known actions: viewed, decision_recorded, queue_claimed, exported, client_responded."
+        details:
+          type: object
+          nullable: true
+        requestId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - actorUserId
+        - action
+        - requestId
+        - createdAt
     PrescriptionRequestResponse:
       type: object
       properties:

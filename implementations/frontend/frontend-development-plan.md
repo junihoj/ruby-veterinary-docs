@@ -382,7 +382,9 @@ Before Phase 1 auth ships, the API needs:
   idempotent `e2e-inbox-fixture`; re-run `pnpm db:seed` locally to reset it
   (CI seeds before E2E).
 
-### Phase 6 — Staff clinical, catalog and content
+### Phase 6 - Staff clinical, catalog and content
+
+> Detailed plan: [Phase 6 - Staff Clinical, Catalog and Content Implementation Plan](./phase-6-staff-clinical-catalog-content.md).
 
 - Prescription review queue, detail, approve/reject/query decisions, state conflicts, audit trail; `PRESCRIBER_REQUIRED` handling.
 - Catalog onboarding for all seven sellable shapes: products, variants, options, stock ledger, media, categories, facets, composite slots, grouped members, download files, publish/unpublish/archive/restore, sellability blockers.

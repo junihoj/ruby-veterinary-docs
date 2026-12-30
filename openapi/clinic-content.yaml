@@ -1391,6 +1391,80 @@ paths:
         - Clinic
       x-required-permissions:
         - content:delete
+  /admin/documents/{id}/publish:
+    post:
+      operationId: adminPublishDocument
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminDocumentResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Publish a document (idempotent)
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
+  /admin/documents/{id}/unpublish:
+    post:
+      operationId: adminUnpublishDocument
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ""
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AdminDocumentResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Unpublish a document (idempotent)
+      tags:
+        - Clinic
+      x-required-permissions:
+        - content:publish
   /admin/documents/{id}/replace:
     post:
       operationId: adminReplaceDocumentFile
@@ -5029,6 +5103,33 @@ components:
         - createdAt
         - pet
         - decisions
+    PrescriptionAuditEntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        actorUserId:
+          type: string
+        action:
+          type: string
+          description: "Known actions: viewed, decision_recorded, queue_claimed, exported, client_responded."
+        details:
+          type: object
+          nullable: true
+        requestId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - actorUserId
+        - action
+        - requestId
+        - createdAt
     PrescriptionRequestResponse:
       type: object
       properties:

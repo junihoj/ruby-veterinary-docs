@@ -1000,7 +1000,7 @@ paths:
               $ref: "#/components/schemas/AdminCreateProductDto"
       responses:
         "201":
-          description: Created (draft unless published).
+          description: Created as a draft.
           content:
             application/json:
               schema:
@@ -6519,6 +6519,33 @@ components:
         - createdAt
         - pet
         - decisions
+    PrescriptionAuditEntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        actorUserId:
+          type: string
+        action:
+          type: string
+          description: "Known actions: viewed, decision_recorded, queue_claimed, exported, client_responded."
+        details:
+          type: object
+          nullable: true
+        requestId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - actorUserId
+        - action
+        - requestId
+        - createdAt
     PrescriptionRequestResponse:
       type: object
       properties:

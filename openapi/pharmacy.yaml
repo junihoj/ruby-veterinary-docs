@@ -65,6 +65,81 @@ paths:
         - Pharmacy
       x-required-permissions:
         - rx:review
+  /prescriptions/{id}/audit:
+    get:
+      operationId: listPrescriptionAudit
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: limit
+          required: false
+          in: query
+          description: 1-100, default 20
+          schema:
+            type: string
+        - name: cursor
+          required: false
+          in: query
+          description: rxa_ page cursor
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Audit trail page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PrescriptionAuditEntryResponse"
+                  meta:
+                    $ref: "#/components/schemas/ResponseMetaResponse"
+        "400":
+          description: VALIDATION_FAILED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "401":
+          description: INVALID_CREDENTIALS or TOKEN_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "403":
+          description: STAFF_ONLY - missing rx:review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "404":
+          description: RESOURCE_NOT_FOUND - unknown request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelopeResponse"
+      security:
+        - bearerAuth: []
+      summary: Read-only audit trail (newest first; never appends a view)
+      tags:
+        - Pharmacy
+      x-required-permissions:
+        - rx:review
   /prescriptions/{id}:
     get:
       operationId: getPrescriptionRequest
@@ -3670,6 +3745,33 @@ components:
         - createdAt
         - pet
         - decisions
+    PrescriptionAuditEntryResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        prescriptionRequestId:
+          type: string
+        actorUserId:
+          type: string
+        action:
+          type: string
+          description: "Known actions: viewed, decision_recorded, queue_claimed, exported, client_responded."
+        details:
+          type: object
+          nullable: true
+        requestId:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - prescriptionRequestId
+        - actorUserId
+        - action
+        - requestId
+        - createdAt
     PrescriptionRequestResponse:
       type: object
       properties:

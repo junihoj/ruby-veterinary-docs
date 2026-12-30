@@ -12,7 +12,7 @@
 >
 > **Classification:** Implementation Coverage
 >
-> **Last updated:** 2026-12-17
+> **Last updated:** 2026-12-30
 
 ---
 
@@ -26,7 +26,7 @@
 | Parent repository revision | M15 parent bump |
 | Runtime shape | NestJS 11 modular monolith, PostgreSQL/Prisma, S3-compatible storage, pg-boss, Redis optional for shared throttling |
 | API prefix | `/api/v1` |
-| Live operation count | **227** operations across **177** paths and **18** tags (from committed `openapi/openapi.json`; re-export counts may include additive M15 metadata) |
+| Live operation count | **234** operations across **184** paths and **18** tags (from committed `openapi/openapi.json`; includes the Phase 6 companion endpoints: prescription audit read, article archive/restore, document publish/unpublish) |
 | Implemented context count | **12** functional contexts plus health (AI Assistant, Care Coordination, Care Messaging, Client & Patient Records, Clinic Content, Commerce, Health, Identity, Notifications, Operations, Pharmacy Authorisation, Publishing) |
 | Stub contexts | **0** |
 | Scope | API implementation only; front end, deployment, and external provider live credentials are out of scope |
