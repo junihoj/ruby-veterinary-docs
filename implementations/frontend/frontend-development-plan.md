@@ -2,7 +2,7 @@
 
 > **Repository:** `ruby-veterinary-web-frontend`
 > **Status:** In progress - Phases 0-6 implemented (Foundation, Public site and auth, Account, Commerce, Care, Staff operations, Staff clinical/catalog/content)
-> **Date:** 2026-12-30
+> **Date:** 2026-12-31
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
 ---
@@ -428,12 +428,15 @@ Before Phase 1 auth ships, the API needs:
   `pnpm db:seed` locally to create a fresh pending request after approval
   without touching append-only decisions/audit rows.
 
-### Phase 7 — Chat refactor and polish
+### Phase 7 - Chat refactor and polish
+
+> Detailed plan: [Phase 7 - Chat Refactor and Polish Implementation Plan](./phase-7-chat-refactor-and-polish.md).
 
 - Move legacy chat into `features/chat` using the standard feature structure; keep protocol and cookie behavior unchanged.
 - Full UI-state pass across all shells.
 - Accessibility audit (automated + keyboard/screen reader smoke), Lighthouse/performance check on critical routes.
 - Complete E2E suite and documentation.
+- Fix API gaps discovered during the phase in the companion API (tests, docs, OpenAPI, contract sync) rather than hiding them.
 
 ---
 
