@@ -818,8 +818,180 @@ and Playwright coverage where the gap maps to an E2E flow. Run
 
 ## 13. Implementation and verification summary
 
-Not yet implemented. This section will be completed with delivered chat move,
-UI-state boundaries/primitives, accessibility automated + manual evidence,
-Lighthouse baseline/budgets, E2E/CI changes, API gap register outcomes (fixed
-vs deferred with rationale), and final frontend/API/docs/CI verification
-results when Phase 7 is delivered.
+Implemented on 2026-12-31 and 2027-01-01.
+
+### Delivered chat refactor
+
+- Chat moved into the standard feature shape:
+  `src/features/chat/api/chat-client.ts` + `types.ts`, `config.ts`,
+  `components/chat-mount.tsx` + `chat-widget.tsx`, and a client-safe `index.ts`
+  exporting only `ChatMount` and public message/state types. The legacy
+  `src/components/chat/*` and `src/lib/chat/*` paths were deleted; the owner
+  shell imports only `@/features/chat`.
+- Protocol, frame handling, `seq` cursor, reconnect/backoff, visibility/online
+  recovery, heartbeat, contact fallbacks, and the API-set `rv_chat_session`
+  cookie are unchanged. `POST {NEXT_PUBLIC_API_URL}/chat/session` and the
+  Socket.IO `/chat` connection remain the documented direct-browser exception
+  to the BFF-only JSON rule. No chat BFF route or `server.ts` was added.
+- The launcher still ships in the owner shell; the widget module (and
+  `socket.io-client`) is fetched from the click handler with a manual dynamic
+  `import("./chat-widget")` rather than a top-level `next/dynamic`, because
+  Turbopack preloaded the dynamic chunk into the initial HTML script list. The
+  initial bundle check confirms the widget/socket chunk is absent on
+  first load and appears only after the visitor opens chat.
+- Escape now closes the panel from a document-level listener as well as while
+  focus is inside the panel (after sending, the disabled submit button can move
+  focus to the body). Closing/Escape restores focus to the launcher.
+- Chat is mounted only in `OwnerShell`; auth and staff shells render no
+  launcher.
+
+### Delivered UI-state pass and accessibility fixes
+
+- Added shared `shared/components/clinic/page-state.tsx` primitives
+  (`LoadingState` incl. compact variant, `EmptyState`, `FilteredEmptyState`,
+  `ErrorState`, `NotFoundState`) and exported them from the shared barrel; wired
+  loading/error/not-found boundaries for `(auth)`, `(account)`, `(commerce)`,
+  `(staff)/staff/(protected)`, `(staff)/staff/login`, plus in-shell
+  `(site)/not-found.tsx` and existing error boundaries migrated to shared
+  `ErrorState`/`NotFoundState`. Error boundaries remain inside active shells;
+  root/global fallbacks are unchanged.
+- Reviewed `(site)/loading.tsx`: the existing route-group boundary streamed a
+  fallback ahead of page content and caused Lighthouse simulated LCP > 4 s on
+  `/store` and `/blog/[slug]`. It was removed so public pages paint their
+  content directly (per 5.3's rule against loading boundaries that harm public
+  rendering); loading states for public pages use shared query/page states, and
+  the dynamic auth/account/commerce/staff shells keep their loading boundaries.
+  Build output confirms public index pages remain static/ISR and dynamic detail
+  routes remain server-rendered.
+- Filtered-empty lists gained clear-filter actions in catalog, publishing,
+  clinic services, staff profiles, operations alerts and client roster.
+- Error display is hardened: `getErrorMessage` only renders `AppError.message`
+  or explicit `UserFacingError.message` (new class), otherwise the caller's safe
+  fallback; client guard throws in downloads/media/documents/articles were
+  converted to `UserFacingError` so raw programmer errors cannot leak.
+- Accessibility findings fixed in components/tokens (not exclusions):
+  `ConfirmDialog` and `Sheet` now restore focus to the trigger on close even
+  without a Radix Trigger (controlled dialogs), `ConfirmDialog` keeps initial
+  focus on Cancel; chat Escape is global; disabled buttons no longer use
+  opacity-50 (the axe contrast failure), light `--color-error-strong` was
+  darkened to `#c4471d` (white text ratio ≥ 4.5:1), `StatePanel` supports an
+  `h1` heading for invalid reset/invitation states, card titles are `h2` to
+  avoid skipped heading levels, and the article-card fixed height was removed
+  (it caused an oversized featured card/overlapping targets).
+- Dark mode now applies `dark:` utilities consistently under both the
+  explicit `.dark` class and OS `prefers-color-scheme: dark`, matching the
+  existing OS dark token block; Playwright dark-mode axe checks pass on public
+  routes. `AddToCartPanel` waits for hydration before switching from the
+  server-rendered pending button so a fast shared auth query cannot leave the
+  button stuck; `ProductStatusPanel` keys publish-blocker/error snapshots to
+  the server product so fixed details clear stale blockers after refetch.
+- Performance: added `sideEffects` handling for barrel tree-shaking (`*.css`),
+  removed unused global Toaster/Tooltip providers, replaced `public-env` Zod
+  validation with plain checks, simplified `NewsletterForm` to manual
+  validation without RHF/Zod, lazy-loaded the cart drawer module, disabled
+  route prefetch on public links (prefetch was evaluating appointments/login
+  form chunks on every public page), and fixed the article-card height/featured
+  layout. Client care forms validate with `features/care/api/validation.ts`
+  (plain validators mirroring the authoritative BFF Zod schemas, with native
+  species/urgency selects) so appointments/intake no longer ship the Zod
+  runtime. `ProductDetailView` receives its markdown description as a
+  server-rendered `ReactNode` slot from the product page, keeping
+  react-markdown/remark/hast out of the product client chunk (~45 KiB gzip
+  reduction). Final default-build initial script payloads (sum of gzip chunks
+  referenced by HTML including Next's 39 KiB nomodule polyfill): home 212 KiB,
+  blog/blog-article 212 KiB, product detail 226 KiB, store 232 KiB, intake
+  238 KiB, appointments 239 KiB, down from ~534 KiB. The route-specific Zod
+  chunk is absent from appointments/intake and the markdown pipeline is absent
+  from product client scripts; remaining large chunks are React/Next runtime
+  and route-specific interactive islands.
+
+### API gap register outcomes
+
+| # | Discovery | Current behavior | Decision | Fix / evidence |
+|---|---|---|---|---|
+| 1 | Chat E2E (browser `POST /chat/session` with credentials) | REST CORS allowed origins but omitted `Access-Control-Allow-Credentials`, so preflight blocked the cookie-bearing chat session while Socket.IO gateway set credentials. | **Fixed in Phase 7** | `app.factory.ts` enables CORS with `credentials: true`; `test/m15.e2e-spec.ts` asserts allowed preflight/GET credentials header and blocked origin has no allow-origin. No OpenAPI change (CORS is runtime middleware). |
+| 2 | Catalog publish E2E (category select in product create) | Admin and public product-category trees returned bare UUIDs, while the API identifier convention/OpenAPI shape and frontend `categoryIdSchema` require `pcat_<uuid>`; product create failed BFF validation with `Invalid product category id.` | **Fixed in Phase 7** | `catalog-tree.ts` formats category/parent IDs as `pcat_<uuid>`; `test/catalog-onboarding.e2e-spec.ts` asserts prefixed admin/public category IDs, parent-child relation, and product `category.id`; frontend catalog create/publish E2E passes. No migration/OpenAPI shape change. |
+| 3 | Catalog publish E2E (external product draft) | Plan assumed create could omit `externalUrl` and leave both URL/button blockers; the existing documented shape invariant requires `externalUrl` on create/update (`product-shape.ts`, catalog onboarding runbook). | **Not a gap — corrected test assumption** | E2E creates the external draft with a valid `externalUrl` and blank `buttonText`, exercises the real publish `PRODUCT_NOT_SELLABLE` blocker (`EXTERNAL_BUTTON_REQUIRED`), edits button text via the overview form, sees blockers clear to 0, then publishes. |
+| 4 | Chat E2E (offline provider behavior) | Plan 7.1 wording implied send always shows provider-unavailable; without `OPENAI_API_KEY` the API intentionally uses deterministic `FallbackLlmAdapter` (quoted clinic excerpt or honest unsure/contact reply). Provider failure is reachable by requesting handoff (provider thread open skipped) and sending again, which emits `PROVIDER_ERROR`. | **Not a gap — corrected E2E assumption** | `e2e/chat.spec.ts` asserts the deterministic grounded/unsure fallback reply for the first message and the real `PROVIDER_ERROR` copy (`Staff messaging is unavailable right now...`) after handoff; streaming/citations/staffed replies stay covered by unit/component tests and local AI-key smoke. |
+| 5 | Staff/content E2E (catalog status panel) | After a publish rejection, the panel kept local blocker/error state after product refetch, showing stale blockers and an old alert after details were fixed. | **Fixed in Phase 7 (frontend)** | `ProductStatusPanel` derives blockers/error from keyed snapshots tied to the server product; E2E verifies blockers 1 → 0 and publish after overview save. |
+
+Known Phase 6 gaps from 4.3 remain deferred with the existing honest UI copy
+because Phase 7 acceptance did not require them: product/variant delete
+(deactivate only), stock-movement reversal, download-file verification/confirm,
+admin article slug history, article cover picker beyond `coverObjectKey`,
+newsletter subscriber mutations/CSV preview, service/staff-profile archive
+restore, document per-item GET/list filters, and non-manager staff directory.
+No new API seed fixture was added; existing `seed:e2e-rx-fixture` and
+`e2e-inbox-fixture` remain reseed-resettable.
+
+### E2E, CI, and tooling changes
+
+- `e2e/chat.spec.ts` + `playwright.chat.config.ts` + `pnpm test:e2e:chat` run
+  only against the chat-enabled production build (`NEXT_PUBLIC_CHAT_ENABLED`
+  is build-inlined); default `playwright.config.ts` excludes chat and runs against
+  the production build when `PLAYWRIGHT_USE_PROD_SERVER=1`. E2E specs use a
+  unique forwarded client IP per spec so auth/chat throttle buckets do not
+  collide across the expanded suite; production session cookies use
+  `__Host-rv_session` (specs switch on `PLAYWRIGHT_USE_PROD_SERVER`).
+- Added `e2e/ui-states.spec.ts` (in-shell not-found with emergency chrome,
+  validation associations/preserved input across auth/owner/staff forms,
+  filtered-empty clear actions, forbidden staff redirect, stale session
+  `returnTo`), `e2e/accessibility.spec.ts` (axe route matrix across public,
+  auth, owner account/cart/checkout/order and staff roles, keyboard skip link/
+  emergency bar/dialog trap/Escape/restore/form errors, 320 px + 200% reflow,
+  reduced motion), and `e2e/staff-content.spec.ts` (real newsletter
+  counts/filter/CSV export download, article create→publish→archive→restore,
+  external product draft→blocker→edit→publish).
+- Added `scripts/lighthouse-check.mjs` + `lighthouse`/`chrome-launcher`
+  devDependencies: resolves seeded public slugs from the API, runs mobile
+  Lighthouse 3 samples/route, median budgets Performance ≥0.85,
+  Accessibility = 1.0, CLS ≤0.10, LCP ≤2500 ms, TBT ≤200 ms, checks initial
+  chunks for chat widget/socket markers, writes ignored
+  `lighthouse-report/` JSON, exits non-zero on failure.
+- Added Redis to `infrastructure/docker-compose.dev.yml` and the CI dependency
+  wait; `frontend-e2e` now builds the production frontend (chat disabled), runs
+  the default suite against `next start`, then rebuilds chat-enabled and runs
+  the chat spec. Added blocking `frontend-lighthouse` job with the real
+  Postgres/SeaweedFS/Mailpit/Redis stack, API seed, production build/server and
+  Lighthouse budget gate; both upload failure artifacts.
+
+### Verification evidence
+
+- API: `pnpm build` passed, `pnpm lint` passed, `pnpm test` 53 suites /
+  315 tests passed; `pnpm test:e2e -- m15.e2e-spec.ts` 5/5 passed and
+  `pnpm test:e2e -- catalog-onboarding.e2e-spec.ts` 14/14 passed (the CORS
+  credentials and category ID prefix fixes are covered there). No OpenAPI
+  endpoint/schema changed, so `openapi:export/check/lint` and frontend
+  `contract:check` remain unchanged and were not regenerated.
+- Frontend gates: `pnpm lint`, `pnpm boundaries` (627 modules, 0 violations),
+  `pnpm typecheck`, `pnpm build`, full Vitest (46 files / 387 tests) passed;
+  production E2E and Lighthouse evidence are recorded below.
+- Playwright production build: default suite 42 tests passed after fixing
+  duplicate robots meta strictness, reseeding stateful seed fixtures, and
+  fixing the checkout mock-gateway navigation race in
+  `e2e/accessibility.spec.ts` (fulfill a local mock page and wait for the
+  redirect before opening the order); `e2e/chat.spec.ts` 3/3 passed on the
+  chat-enabled production build.
+- Lighthouse (final local single-sample run, `LIGHTHOUSE_RUNS=1`, default
+  production build + seeded API, Windows host under heavy unrelated CPU/memory
+  contention): initial bundle check passed (15 scripts, no chat/socket.io
+  markers). Accessibility = 1.00 and CLS ≤ 0.001 on all 9 routes; LCP ranged
+  639–1407 ms. `/` passed every budget (performance 0.98, LCP 1263 ms, CLS
+  0.000, TBT 160 ms). The remaining routes exceeded the 200 ms local TBT budget:
+  `/services` perf 0.95/TBT 273 ms; `/services/consultation` 0.84/637 ms;
+  `/store` 0.80/843 ms; `/store/flea-tick-spot-on` 0.80/840 ms; `/blog`
+  0.90/418 ms; `/blog/[slug]` 0.80/860 ms; `/appointments` 0.94/295 ms;
+  `/intake` 0.94/290 ms. The script exited non-zero for those TBT/performance
+  budgets. TBT varied strongly between same-build routes under host load (for
+  example home passed at 160 ms while equal-weight article/detail pages spiked
+  to 840–860 ms), and the earlier local single-sample run also stayed above the
+  200 ms TBT budget on most routes even after Zod removal (appointments 231 ms,
+  intake 278 ms, home 372 ms). No local Lighthouse pass is claimed; the
+  blocking CI `frontend-lighthouse` job runs 3-sample medians on a clean runner.
+  The exact local run is preserved in the ignored `lighthouse-report/`
+  directory and the summary above is reflected in `frontend-architecture.md`
+  §10.7 and `ui-ux/accessibility.md`.
+- Manual screen-reader smoke: **not performed in this automated environment**;
+  the concrete NVDA/VoiceOver checklist and outstanding manual verification
+  status are recorded in `ruby-veterinary-docs/ui-ux/accessibility.md`. No
+  manual screen-reader claim is made here.

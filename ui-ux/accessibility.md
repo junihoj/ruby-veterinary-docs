@@ -132,6 +132,67 @@ Automated checks (axe/Lighthouse) run in CI for critical routes; manual contrast
 
 ---
 
+# Phase 7 Accessibility Audit Record (2027-01-01)
+
+## Automated coverage and results
+
+- `ruby-veterinary-web-frontend/e2e/accessibility.spec.ts` runs axe (zero
+  serious/critical threshold) across:
+  - public: `/`, `/services`, `/services/[slug]`, `/store`,
+    `/store/[slug]`, `/blog`, `/blog/[slug]`, `/appointments`, `/intake`,
+    `/contact`, `/privacy`, `/team`, `/team/[slug]`, `/newsletter`;
+  - auth: `/login`, `/register`, `/forgot-password`, `/reset-password`,
+    `/verify-email`, `/accept-invitation`, `/staff/login`;
+  - signed-in owner: `/account`, `/account/pets`, `/account/security`,
+    `/account/subscriptions`, `/orders`, `/cart`, cart drawer, `/checkout`,
+    real order detail;
+  - staff manager: `/staff`, catalog, publishing, newsletter, services, staff
+    profiles, documents, inbox, alerts, clinic settings, staff accounts, audit;
+  - staff veterinarian: `/staff`, prescriptions, publishing, services,
+    `/staff/denied`.
+- Result: all route-matrix tests pass with zero serious/critical axe
+  violations (existing per-spec axe smokes remain). Dark-mode axe spot checks
+  on `/`, `/services`, `/store`, `/blog`, `/appointments` and `/intake` pass
+  after the dark variant/token fixes. The local Lighthouse mobile run recorded
+  Accessibility 1.00 on all nine critical routes; see Phase 7 section 13 for
+  that run's performance/TBT measurements and host-contention caveat.
+- Keyboard Playwright checks pass: skip link is first tab stop and moves focus
+  to `#main-content`; emergency call bar is the next stop with a `tel:` link;
+  cart dialog traps focus, closes on Escape and restores focus to the trigger;
+  ConfirmDialog starts on Cancel, closes on Escape and restores focus; form
+  errors are linked by `aria-describedby` and preserve input.
+- Reflow checks pass at 320 CSS px on public routes and at 640 CSS px (200%
+  equivalent) on staff routes; reduced-motion emulation confirms transitions/
+  animations are disabled.
+- Findings fixed in components/tokens: disabled-button opacity contrast,
+  destructive/error token contrast (`#c4471d`), StatePanel h1 support, card
+  heading order (h2), article-card fixed-height/overlap target-size issue,
+  controlled dialog/sheet focus restoration, chat Escape handling when focus
+  leaves the composer, and OS dark-mode `dark:` variant consistency.
+
+## Manual screen-reader smoke
+
+Status: **NOT YET PERFORMED — pending manual verification by a team member with
+NVDA (Windows/Chrome) or VoiceOver (macOS/Safari).** The automated environment
+does not have an interactive screen reader, so no claim of a completed manual
+smoke is made. Follow-up owner: frontend maintainer before production launch.
+
+Checklist to run and record outcomes:
+
+1. NVDA + Chrome on `/`: confirm emergency call bar aside name/phone link is
+   announced early; skip link moves to main; hours/address are readable.
+2. NVDA + Chrome on `/appointments` (and `/intake`): submit empty form, confirm
+   each error is announced with its field label and focus/input preserved;
+   complete a valid request and confirm status announcement.
+3. VoiceOver + Safari on `/store/[slug]`: confirm product heading/price,
+   Add to cart button state, and cart drawer dialog name/focus containment/
+   Escape restore.
+4. NVDA + Chrome on `/login` and a staff workspace: confirm validation errors,
+   permission-denied state, and modal confirm focus start on the non-destructive
+   action.
+5. Known follow-up: record OS/browser/screen-reader versions, date, route
+   steps, findings and any fixes in this section.
+
 # Guiding Principle
 
 > **Accessibility is how the clinic treats people on the worst day of their week. Ship it as the default, not the retrofit.**

@@ -66,16 +66,21 @@ src/
     (site)/ (auth)/ (account)/ (commerce)/ (staff)/ # route groups and shells
     _components/                       # owner/auth/staff shells
   features/
-    auth/ cart/ checkout/ catalog/ orders/ account/ ...
+    auth/ cart/ checkout/ catalog/ orders/ account/ care/ chat/ ...
       api/{schemas,client}.ts          # isomorphic Zod + browser caller
       api/server/*                     # server-only upstream, handler, page guards
       hooks/ components/ types/
       index.ts                         # client-safe public API
       server.ts                        # server-only public API ("server-only")
+    chat/                              # client-only feature (no server.ts):
+      api/{chat-client,types}.ts       # direct browser API/Socket.IO client
+      config.ts components/{chat-mount,chat-widget}.tsx
+      index.ts                         # client-safe public API
   shared/
     api/                               # browser client, errors, query client, BFF core
     components/ui/                     # shadcn primitives
-    components/clinic/                 # EmergencyCallBar, ClinicHoursChip, StatePanel
+    components/clinic/                 # EmergencyCallBar, ClinicHoursChip, StatePanel,
+                                       # page-state primitives (loading/empty/error/not-found)
     config/ lib/ providers/ utils/
   types/api/openapi.d.ts               # generated and committed
   types/env.d.ts
@@ -196,9 +201,12 @@ Error:
 ## 6. Route groups, shells, and rendering
 
 - `(site)`: owner-facing public shell with static emergency header, clinic
-  hours, account menu client island, cart indicator/drawer lazy island, and the
-  existing legacy `ChatMount`. Store routes live here and use public upstream
-  data caching (`revalidate: 60`) with URL-driven query filters.
+  hours, account menu client island, cart indicator and lazily-imported cart
+  drawer island, and `ChatMount` from `features/chat`. Store routes live here
+  and use public upstream data caching (`revalidate: 60`) with URL-driven query
+  filters. Public route groups intentionally avoid a streaming `loading.tsx`
+  fallback so content paints without a delayed-LCP skeleton; `not-found.tsx` and
+  `error.tsx` remain shell-preserving.
 - `(auth)`: minimal auth shell with emergency contact information.
 - `(account)`: owner shell with responsive account navigation only; each
   account/orders page calls `requireClientPage` with its exact path so
@@ -300,6 +308,13 @@ authentication or authorization decisions.
   to reset those fixtures locally after a run; re-seeding never mutates the
   append-only pharmacy decision/audit tables and creates a fresh pending Rx
   fixture request when the previous one was decided.
+- Phase 7 adds `e2e/accessibility.spec.ts` (full axe route matrix, keyboard,
+  dialog focus trap/Escape/restore, 320 px/200% reflow, reduced motion),
+  `e2e/ui-states.spec.ts`, `e2e/staff-content.spec.ts`, and the chat-enabled
+  production-build `e2e/chat.spec.ts` (`pnpm test:e2e:chat`). The E2E job now
+  builds the production frontend and runs Playwright against `next start` with
+  a separate chat-enabled rebuild, and the blocking `frontend-lighthouse` job
+  enforces mobile budgets; see §10.7 and the Phase 7 summary.
 
 ---
 
@@ -602,10 +617,77 @@ authentication or authorization decisions.
 
 ---
 
-## 11. Legacy chat and deferred work
+## 10.7 Phase 7 chat refactor, UI states, accessibility and performance
 
-- The legacy chat implementation (`src/components/chat/*`, `src/lib/chat/*`)
-  is preserved and mounted in the owner shell without protocol or cookie
-  changes. It moves into `features/chat` in Phase 7.
+- `features/chat` now owns chat (`api/chat-client.ts`, `api/types.ts`,
+  `config.ts`, `components/chat-mount.tsx`, `components/chat-widget.tsx`,
+  client-safe `index.ts`). The legacy `src/components/chat/*` and
+  `src/lib/chat/*` paths were deleted; only `OwnerShell` imports `ChatMount`.
+- The launcher is in the initial owner bundle. The widget/socket chunk is
+  imported manually from the click handler (`import("./chat-widget")`) so it is
+  absent from the initial script list; `POST /chat/session` and Socket.IO remain
+  direct browser calls to the API with the API-set `rv_chat_session` cookie.
+  The API CORS middleware now sends `Access-Control-Allow-Credentials: true`
+  for allowlisted origins (gap fixed in Phase 7). No browser storage is used.
+  Escape is handled globally while open and close/Escape return focus to the
+  launcher.
+- Shared page states live in `shared/components/clinic/page-state.tsx`
+  (`LoadingState` + compact variant, `EmptyState`, `FilteredEmptyState`,
+  `ErrorState`, `NotFoundState`). Route-group `loading.tsx`/`error.tsx`/
+  `not-found.tsx` boundaries keep the active shell; `(site)` intentionally has
+  no streaming `loading.tsx` (removed after Lighthouse LCP review). Error text
+  is limited to `AppError`/`UserFacingError` messages with safe caller
+  fallbacks.
+- Accessibility fixes include controlled dialog/sheet focus restore,
+  ConfirmDialog safe initial focus, visible disabled-button contrast, darker
+  destructive/error token, `StatePanel` h1 support, heading-order and
+  target-size corrections, dark-mode `dark:` variant support under OS
+  preference, article-card layout fix, and product-status blocker refresh.
+- API gaps fixed: product-category IDs are serialized as `pcat_<uuid>` in
+  admin/public category trees (catalog create/publish E2E was blocked before);
+  CORS credentials for the direct chat exception. No OpenAPI schema/endpoint or
+  database migration changed. The external-product E2E assumption was corrected
+  to respect the existing `externalUrl` create invariant and exercise the real
+  `EXTERNAL_BUTTON_REQUIRED` sellability blocker.
+- Performance changes: barrel `sideEffects` for tree-shaking, unused
+  Toaster/Tooltip providers removed, plain public-env validation (no Zod),
+  lightweight `NewsletterForm` validation, lazy cart drawer chunk, public link
+  prefetch disabled, and article-card layout fix. Client care forms now use
+  `features/care/api/validation.ts` (plain validators mirroring the
+  authoritative BFF Zod schemas) so appointments/intake no longer ship the Zod
+  runtime. `ProductDetailView` receives its markdown description as a
+  server-rendered `ReactNode` slot from `(site)/store/[slug]/page.tsx`, removing
+  react-markdown/remark/hast from the product client chunk. Final default build
+  initial scripts referenced by HTML (sum of gzip chunks, including Next's
+  39 KiB nomodule polyfill) measure: home 212 KiB, blog/blog-article 212 KiB,
+  product detail 226 KiB, store 232 KiB, intake 238 KiB, appointments 239 KiB —
+  down from ~534 KiB. The route-specific Zod chunk is absent from
+  appointments/intake and the product markdown pipeline is absent from client
+  chunks. Lighthouse runs 3 mobile samples per critical route against the
+  production build and seeded API with budgets Performance ≥0.85,
+  Accessibility = 1.0, CLS ≤0.1, LCP ≤2.5 s, TBT ≤200 ms; the script also checks
+  initial scripts contain no chat widget/socket markers.
+- Baseline/verification (local production build, seeded API): see Phase 7
+  section 13 for the final recorded run. Accessibility automated axe matrix and
+  keyboard/reflow/reduced-motion checks pass; manual NVDA/VoiceOver smoke is
+  recorded as pending in `ui-ux/accessibility.md` (not claimed as executed).
+  Local Lighthouse automated accessibility is 1.00 on all critical routes; the
+  local performance/TBT run did not pass every budget under host CPU contention
+  (recorded honestly in Phase 7 section 13), while the blocking CI job enforces
+  3-run medians on a clean runner.
+- See [Phase 7 - Chat Refactor and Polish Implementation Plan](./phase-7-chat-refactor-and-polish.md).
+
+---
+
+## 11. Chat feature and deferred work
+
+- Chat lives in `features/chat` and is mounted only by the owner shell; the
+  direct browser API/Socket.IO transport remains a documented exception to the
+  BFF-only JSON rule alongside presigned storage URLs.
 - WhatsApp adapter work remains out of scope; shared inbox and triage screens
   are channel-agnostic.
+- Known Phase 6 deferred gaps remain the honest-UI items listed in Phase 7
+  section 13 (no product/variant delete, stock-movement reversal, download-file
+  verify/confirm, admin article slug history/cover picker, newsletter mutations/
+  CSV preview, service/staff-profile restore, document per-item GET/filters,
+  non-manager staff directory).

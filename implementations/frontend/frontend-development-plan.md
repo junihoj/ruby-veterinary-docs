@@ -1,8 +1,8 @@
 ﻿# ruby-veterinary Frontend Development Plan
 
 > **Repository:** `ruby-veterinary-web-frontend`
-> **Status:** In progress - Phases 0-6 implemented (Foundation, Public site and auth, Account, Commerce, Care, Staff operations, Staff clinical/catalog/content)
-> **Date:** 2026-12-31
+> **Status:** Phases 0-7 implemented (Foundation, Public site and auth, Account, Commerce, Care, Staff operations, Staff clinical/catalog/content, Chat refactor and polish)
+> **Date:** 2027-01-01
 > **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui, TanStack Query, TanStack Table, Zod, React Hook Form
 
 ---
@@ -198,7 +198,7 @@ Before Phase 1 auth ships, the API needs:
 
 ### 5.4 Real-time
 
-- Chat widget: direct Socket.IO, existing protocol and cookie, moved into `features/chat` in the refactor phase.
+- Chat widget: direct Socket.IO, existing protocol and cookie, lives in `features/chat` (Phase 7) and is lazily loaded by the owner shell.
 - Staff inbox, alerts and dashboard: TanStack Query polling against the BFF; no new realtime transport.
 
 ---
@@ -244,7 +244,8 @@ Before Phase 1 auth ships, the API needs:
 
 ### Scripts
 
-`lint`, `boundaries`, `contract:check`, `typecheck`, `test`, `test:e2e`, `build`.
+`lint`, `boundaries`, `contract:check`, `typecheck`, `test`, `test:e2e`,
+`test:e2e:chat`, `lighthouse`, `build`.
 
 ---
 
@@ -432,11 +433,44 @@ Before Phase 1 auth ships, the API needs:
 
 > Detailed plan: [Phase 7 - Chat Refactor and Polish Implementation Plan](./phase-7-chat-refactor-and-polish.md).
 
-- Move legacy chat into `features/chat` using the standard feature structure; keep protocol and cookie behavior unchanged.
-- Full UI-state pass across all shells.
-- Accessibility audit (automated + keyboard/screen reader smoke), Lighthouse/performance check on critical routes.
-- Complete E2E suite and documentation.
-- Fix API gaps discovered during the phase in the companion API (tests, docs, OpenAPI, contract sync) rather than hiding them.
+Delivered on 2027-01-01 (see Phase 7 section 13 for full evidence):
+
+- Chat moved into `features/chat` (`api/chat-client.ts`, `api/types.ts`,
+  `config.ts`, `components/chat-mount.tsx`, `components/chat-widget.tsx`,
+  client-safe `index.ts`); legacy paths removed; owner shell only; protocol,
+  cookie, frames, seq cursor, reconnect/heartbeat and direct browser transport
+  unchanged. Widget/socket chunk is loaded by manual dynamic import on first
+  click (verified absent from initial scripts) and Escape/focus restore work
+  from any focus position.
+- Shared page-state primitives and route-group loading/error/not-found
+  boundaries added; `(site)` has shell-preserving `not-found.tsx`/`error.tsx`
+  and no streaming `loading.tsx` (removed after Lighthouse LCP review).
+  Filtered-empty clear actions and safe error text (`AppError`/
+  `UserFacingError` only) completed.
+- Accessibility: axe route matrix across public/auth/owner/staff roles, keyboard
+  skip link/emergency bar/dialog/error association, 320 px + 200% reflow and
+  reduced-motion checks pass; dark-mode variant/token fixes; dialog/sheet focus
+  restore; disabled-button/destructive contrast, heading-order and target-size
+  fixes. Manual NVDA/VoiceOver smoke is recorded as pending in
+  `ui-ux/accessibility.md` (not claimed as executed).
+- Performance: initial public scripts reduced from ~534 KiB to 212–239 KiB gzip
+  across critical routes (sum of gzip chunks including Next's 39 KiB nomodule
+  polyfill) via tree-shaken barrels, plain public-env validation, lightweight
+  newsletter form, lazy cart drawer, no public link prefetch, Zod-free client
+  care validation, and server-rendered product markdown description; Lighthouse
+  mobile budget script (`pnpm lighthouse`, 3-run median) runs locally and as a
+  blocking CI job alongside the production-build E2E + separate chat-enabled
+  build.
+- E2E: added `e2e/chat.spec.ts`, `e2e/ui-states.spec.ts`,
+  `e2e/accessibility.spec.ts`, `e2e/staff-content.spec.ts` (newsletter CSV
+  export, article lifecycle, external product blockers/publish); default
+  production suite excludes chat.
+- API gaps fixed: CORS credentials for the documented direct-browser chat
+  cookie exception and `pcat_<uuid>` product-category IDs in admin/public
+  category trees (catalog create/publish was blocked). No migration or OpenAPI
+  shape change; API tests cover both. External-product E2E respects the existing
+  create-time `externalUrl` invariant and exercises the real
+  `EXTERNAL_BUTTON_REQUIRED` sellability blocker.
 
 ---
 
@@ -459,11 +493,13 @@ Before Phase 1 auth ships, the API needs:
   - intake upload to storage;
   - staff prescription decision;
   - permission denial.
-- `@axe-core/playwright` smoke on critical routes.
+- `@axe-core/playwright` smoke on critical routes; Phase 7 expands this to the
+  route matrix, keyboard, reflow and reduced-motion spec
+  (`e2e/accessibility.spec.ts`).
 
 ### CI
 
-Frontend workflow runs lint, boundaries, contract:check, typecheck, test, build. A parent/contract job checks drift between the API's canonical `openapi.json` and the frontend's vendored copy. E2E runs against a compose stack when available.
+Frontend workflow runs lint, boundaries, contract:check, typecheck, test, build. A parent/contract job checks drift between the API's canonical `openapi.json` and the frontend's vendored copy. `frontend-e2e` starts the compose stack including Redis, seeds the API, builds the production frontend (chat disabled), runs the default Playwright suite against `next start`, then rebuilds with `NEXT_PUBLIC_CHAT_ENABLED=true` and runs `pnpm test:e2e:chat`. A blocking `frontend-lighthouse` job runs the seeded API + production build + `pnpm lighthouse` mobile budgets with 3-run medians and uploads reports on failure. Local production E2E, chat build, Lighthouse and reseed commands are documented in `ruby-veterinary-web-frontend/README.md`.
 
 ---
 
