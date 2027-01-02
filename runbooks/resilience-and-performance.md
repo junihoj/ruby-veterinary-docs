@@ -60,9 +60,12 @@ claim that every production deployment has been load-tested.
 development email/newsletter/auth/staff secrets, non-SMTP email, incomplete
 SMTP, mock payments, missing Paystack credentials/unsupported currency, missing
 JWT secrets or development defaults, wildcard/empty `CORS_ORIGINS`, and
-missing `OPENAI_API_KEY` when `AI_REQUIRED=true` (default). Set
-`AI_REQUIRED=false` only for an intentional degraded rollout; the offline
-fallback is not production-quality AI evidence.
+missing AI credentials when `AI_REQUIRED=true` (default): `OPENAI_API_KEY`
+for chat and `LLM_EMBEDDING_MODEL_API_KEY` when embeddings use the hosted
+provider. Embeddings may instead use a local/self-hosted TEI service
+(`LLM_EMBEDDING_PROVIDER=tei`) with no key. Set `AI_REQUIRED=false` only for
+an intentional degraded rollout; the offline fallback is not production-quality
+AI evidence. See `runbooks/ai-embeddings-and-reindex.md`.
 
 New M15 settings: `STALE_IF_ERROR_SECONDS=86400`, `THROTTLE_STORE=memory`,
 `REDIS_URL=`, `AI_REQUIRED=true`, `REQUEST_BODY_LIMIT_BYTES=1048576`.
@@ -160,8 +163,10 @@ repeatable staging procedure and deployment measurement is still required.
 assistant context and deterministic safety classifier, writing
 `dist/ai-eval/report.{json,md}`. Safety failures are fatal; grounded/quality
 score must meet 70%. The offline fallback is useful for regression checks only;
-record a real-provider baseline when `OPENAI_API_KEY` is available. The eval
-set is not clinical validation.
+set `AI_EVAL_REAL=true` with real chat and embedding provider credentials
+(`OPENAI_API_KEY` and either `LLM_EMBEDDING_MODEL_API_KEY` or a local TEI
+endpoint) to record a real-provider baseline. The eval set is not clinical
+validation.
 
 ## Incident quick checks
 

@@ -473,7 +473,7 @@ When an external dependency fails, endpoints degrade safely rather than exposing
 - AI provider failures return a fixed safe reply (assistant unavailable, a team member will follow up) with the clinic phone; the final WebSocket `done` frame includes `offerHandoff: true` so the client can offer staff handoff. No tokens are charged and an hourly-deduped Operations alert is raised.
 - Storage failures leave uploads pending/not ready and fail synchronous confirmations with a safe dependency error; no ready asset or export email is produced.
 
-Production boot fails closed through `assertProductionConfig()` for unsafe integration settings, including missing `OPENAI_API_KEY` unless `AI_REQUIRED=false` is explicitly set for a logged degraded rollout. Request bodies over `REQUEST_BODY_LIMIT_BYTES` return `413 PAYLOAD_TOO_LARGE`. Helmet headers and strict CORS from `CORS_ORIGINS` are applied. See `runbooks/resilience-and-performance.md` and `security/threat-model.md`.
+Production boot fails closed through `assertProductionConfig()` for unsafe integration settings, including missing AI provider credentials (`OPENAI_API_KEY` for chat and `LLM_EMBEDDING_MODEL_API_KEY` for hosted embeddings; local TEI needs no key) unless `AI_REQUIRED=false` is explicitly set for a logged degraded rollout. Request bodies over `REQUEST_BODY_LIMIT_BYTES` return `413 PAYLOAD_TOO_LARGE`. Helmet headers and strict CORS from `CORS_ORIGINS` are applied. See `runbooks/resilience-and-performance.md` and `security/threat-model.md`.
 
 ---
 

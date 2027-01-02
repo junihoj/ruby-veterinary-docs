@@ -64,8 +64,10 @@ code-level review aid, not a substitute for a security assessment.
 ## Configuration, secrets, and supply chain
 
 - `assertProductionConfig()` fails closed on development secrets, mock
-  payments, console/JSON email, incomplete SMTP, wildcard CORS, and missing
-  `OPENAI_API_KEY` when `AI_REQUIRED=true`.
+  payments, console/JSON email, incomplete SMTP, wildcard CORS, and missing AI
+  provider credentials when `AI_REQUIRED=true`: `OPENAI_API_KEY` for chat and
+  `LLM_EMBEDDING_MODEL_API_KEY` for the hosted embedding provider (unless the
+  embedding provider is the local TEI deployment).
 - Helmet headers, strict CORS, explicit request-body limits (413
   `PAYLOAD_TOO_LARGE`), shared Redis throttling (fail-closed 503), dependency
   audit allowlist with expiry, and CI secret scanning reduce common exposure.
